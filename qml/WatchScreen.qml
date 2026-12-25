@@ -83,8 +83,15 @@ FocusScope {
         }
         Label {
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: watch.player.state === Player.Failed
-            text: "Press " + (gamepad.inUse ? "A" : "Enter") + " to try again, or change channel."
+            readonly property bool failed: watch.player.state === Player.Failed
+            id: reason
+            visible: failed || slow || backend.streamProblem
+            property bool slow: false
+            readonly property bool loading: watch.player.state === Player.Loading
+            onLoadingChanged: slow = false
+            Timer { interval: 5000; running: reason.loading; onTriggered: reason.slow = true }
+            text: [backend.streamProblem || (slow ? "Some channels need a moment to start." : ""), failed ? "Press " + (gamepad.inUse ? "A" : "Enter") + " to try again, or change channel." : ""].filter(t => t).join("\n")
+            horizontalAlignment: Text.AlignHCenter; lineHeight: 1.3
             color: Theme.dim; font.pixelSize: 20
         }
     }
@@ -98,7 +105,7 @@ FocusScope {
         Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         radius: 40; color: "#f21d2024"
         Rectangle { x: 24; y: 24; width: 124; height: 96; radius: 22; color: Theme.surface }
-        Logo { id: bigLogo; x: 34; y: 32; width: 104; height: 80; source: watch.info.logo ?? ""; number: watch.info.num ?? 0 }
+        Logo { id: bigLogo; x: 34; y: 32; width: 104; height: 80; source: watch.info.logo ?? ""; number: watch.info.num ?? "" }
         Column {
             anchors { left: bigLogo.right; leftMargin: 32; right: nextCol.left; rightMargin: 30; top: parent.top; topMargin: 22 }
             spacing: 6

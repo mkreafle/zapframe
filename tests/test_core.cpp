@@ -1,7 +1,11 @@
 #include "epg.h"
+#include "hdhr.h"
 #include "headset.h"
 #include "xtream.h"
 #include <QtTest>
+
+// moc loses its place in raw strings that hold web addresses, so these use single quotes.
+static QByteArray json(const char *text) { return QByteArray(text).replace('\'', '"'); }
 
 class TestCore : public QObject
 {
@@ -62,6 +66,39 @@ private slots:
         QCOMPARE(l[0].id, 523);
         QCOMPARE(l[1].categories, QStringList({"1", "2"}));
         QVERIFY(l[1].logo.isEmpty());
+    }
+    void tunerDiscovery()
+    {
+        QCOMPARE(Hdhr::discoverRequest().toHex(), QByteArray("0002000c0104000000010204ffffffff4e507f35"));
+        QVERIFY(Hdhr::discoverReply(Hdhr::discoverRequest()).isEmpty()); // our own broadcast, heard back
+        QVERIFY(Hdhr::discoverReply("junk that is long enough").isEmpty());
+        QCOMPARE(Hdhr::normaliseAddress(" 192.168.1.20 "), "http://192.168.1.20");
+        QCOMPARE(Hdhr::normaliseAddress("http://192.168.1.20:80/lineup.json"), "http://192.168.1.20");
+        QVERIFY(Hdhr::normaliseAddress("").isEmpty());
+        QVERIFY(!Hdhr::parseDevice("{}", "http://x").isValid());
+    }
+    void tunerLineup()
+    {
+        QCOMPARE(Hdhr::channelId("5.1"), 50001);
+        QCOMPARE(Hdhr::channelId("51"), 510000);
+        QCOMPARE(Hdhr::channelId("x"), 0);
+        const auto l = Hdhr::parseLineup(json("[{'GuideNumber':'10','GuideName':'B','URL':'http://t/v10','HD':1},{'GuideNumber':'5.1','GuideName':'A','URL':'http://t/v5.1','Favorite':1},{'GuideNumber':'6','GuideName':'C','URL':'http://t/v6','DRM':1}]"));
+        QCOMPARE(l.size(), 2); // the protected one is left out
+        QCOMPARE(l[0].number, "5.1");
+        QCOMPARE(l[0].categories, QStringList("box"));
+        QCOMPARE(l[1].categories, QStringList("hd"));
+    }
+    void tunerGuide()
+    {
+        const auto x = Hdhr::parseGuide("<tv><channel id='US1'><display-name>A</display-name><lcn>10</lcn><icon src='http://l'/></channel>"
+            "<programme start='20261225210000 +0000' stop='20261225220000 +0000' channel='US1'><title>T</title></programme></tv>");
+        QCOMPARE(x.guide.value("10").value(0).title, "T");
+        QCOMPARE(x.logos.value("10"), "http://l");
+        const auto j = Hdhr::parseGuide(json("[{'GuideNumber':'10','ImageURL':'http://l','Guide':[{'StartTime':100,'EndTime':200,'Title':'T','EpisodeTitle':'E'}]}]"));
+        QCOMPARE(j.guide.value("10").value(0).stop, 200);
+        QCOMPARE(j.guide.value("10").value(0).subtitle, "E");
+        QVERIFY(Hdhr::streamProblem("805 All Tuners In Use", 3).contains("3"));
+        QVERIFY(Hdhr::streamProblem("", 3).isEmpty());
     }
     void headsetGrace()
     {

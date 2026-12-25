@@ -8,6 +8,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QtConcurrentRun>
+#include <algorithm>
 
 using namespace std::chrono_literals;
 
@@ -15,18 +16,152 @@ Backend::Backend(QObject *parent) : QObject(parent)
 {
     m_account = {m_settings.value("account/server").toString(), m_settings.value("account/user").toString(),
                  m_settings.value("account/password").toString(), m_settings.value("account/epgUrl").toString()};
-    const QList<int> favourites = loadIds("favourites");
-    m_favourites = QSet<int>(favourites.begin(), favourites.end());
-    m_recent = loadIds("recent");
-    m_channels.setFavourites(m_favourites);
-    m_channels.setRecent(m_recent);
+    m_tuner.baseUrl = m_settings.value("tuner/address").toString();
+    m_tuner.id = m_settings.value("tuner/id").toString();
+    m_tuner.name = m_settings.value("tuner/name").toString();
+    m_tuner.tuners = m_settings.value("tuner/count").toInt();
+    const bool tuner = hasTuner() && (!hasAccount() || m_settings.value("source").toString() == u"hdhr");
+    enterSource(tuner ? QStringLiteral("hdhr") : QStringLiteral("iptv"));
 
     m_clock.callOnTimeout(this, [this] { m_channels.refreshNow(); });
     m_clock.start(30s);
     m_guideTimer.callOnTimeout(this, &Backend::loadGuide);
     m_guideTimer.setInterval(3h);
-    if (hasAccount())
+    if (hasSource())
         QTimer::singleShot(0, this, &Backend::reload);
+    connect(&m_finder, &TunerFinder::found, this, [this](const QString &url) {
+        if (url != m_tuner.baseUrl || m_tuner.auth.isEmpty())
+            probeTuner(url, false);
+    });
+    QTimer::singleShot(0, &m_finder, &TunerFinder::search);
+}
+
+QByteArray Backend::key(const char *name) const
+{
+    return onTuner() ? QByteArray("tuner/") + name : QByteArray(name);
+}
+
+void Backend::enterSource(const QString &source)
+{
+    m_source = source;
+    const QList<int> favourites = loadIds("favourites");
+    m_favourites = QSet<int>(favourites.begin(), favourites.end());
+    m_recent = loadIds("recent");
+    m_channels.setFavourites(m_favourites);
+    m_channels.setRecent(m_recent);
+}
+
+void Backend::clearChannels()
+{
+    m_guideTimer.stop();
+    m_channels.setChannels({});
+    m_channels.setGuide({});
+    m_categories.clear();
+    m_logos.clear();
+    m_guideStatus.clear();
+    m_haveGuide = false;
+    ++m_guideRevision;
+    setBusy(false);
+    setError({});
+    clearProblem();
+    emit categoriesChanged();
+    emit guideChanged();
+}
+
+void Backend::setSource(const QString &source)
+{
+    if (source == m_source || !(source == u"hdhr" ? hasTuner() : hasAccount()))
+        return;
+    ++m_session;
+    clearChannels();
+    enterSource(source);
+    m_settings.setValue("source", source);
+    emit sourceChanged();
+    reload();
+}
+
+QString Backend::tunerInfo() const
+{
+    if (!hasTuner())
+        return {};
+    return QStringLiteral("%1 at %2").arg(m_tuner.name, QUrl(m_tuner.baseUrl).host())
+        + (m_tuner.tuners ? QStringLiteral(", %1 tuner%2").arg(m_tuner.tuners).arg(m_tuner.tuners == 1 ? "" : "s") : QString());
+}
+
+void Backend::saveTuner(const Hdhr::Device &tuner)
+{
+    m_tuner = tuner;
+    m_settings.setValue("tuner/address", tuner.baseUrl);
+    m_settings.setValue("tuner/id", tuner.id);
+    m_settings.setValue("tuner/name", tuner.name);
+    m_settings.setValue("tuner/count", tuner.tuners);
+    emit accountChanged();
+}
+
+void Backend::addTuner(const QString &address)
+{
+    const QString url = Hdhr::normaliseAddress(address);
+    if (url.isEmpty())
+        return setError(QStringLiteral("Enter the HDHomeRun's address, such as 192.168.1.20"));
+    setError({});
+    probeTuner(url, true);
+}
+
+void Backend::probeTuner(const QString &baseUrl, bool use)
+{
+    get(QUrl(baseUrl + u"/discover.json"), [this, baseUrl, use](const QByteArray &data) {
+        const Hdhr::Device tuner = Hdhr::parseDevice(data, baseUrl);
+        if (!tuner.isValid()) {
+            if (use)
+                setError(QStringLiteral("There is no HDHomeRun at that address."));
+            return;
+        }
+        // With several on the network, stay with the one already in use.
+        if (!use && !m_tunerLost && !m_tuner.id.isEmpty() && tuner.id != m_tuner.id)
+            return;
+        const bool moved = tuner.baseUrl != m_tuner.baseUrl;
+        saveTuner(tuner);
+        if (use && !onTuner())
+            setSource(QStringLiteral("hdhr"));
+        else if (onTuner() && (use || moved))
+            reload();
+    }, [this, use](const QString &) {
+        if (use)
+            setError(QStringLiteral("Couldn't reach an HDHomeRun at that address."));
+    }, true);
+}
+
+void Backend::clearProblem()
+{
+    if (!m_streamProblem.isEmpty()) {
+        m_streamProblem.clear();
+        emit streamProblemChanged();
+    }
+}
+
+void Backend::explainFailure(int id)
+{
+    const Channel *c = m_channels.find(id);
+    if (!onTuner() || !c)
+        return;
+    // The tuner gives its reason in a header. Only the header is wanted, so hang up right after.
+    QNetworkRequest request{QUrl(c->url)};
+    request.setTransferTimeout(10s);
+    QNetworkReply *reply = m_net.get(request);
+    connect(reply, &QNetworkReply::metaDataChanged, reply, [reply] {
+        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200)
+            reply->abort();
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, session = m_session] {
+        reply->deleteLater();
+        if (session != m_session)
+            return;
+        const QString problem = Hdhr::streamProblem(reply->rawHeader("X-HDHomeRun-Error"), m_tuner.tuners);
+        if (problem != m_streamProblem) {
+            m_streamProblem = problem;
+            emit streamProblemChanged();
+        }
+    });
 }
 
 QVariantMap Backend::account() const
@@ -57,15 +192,15 @@ void Backend::setError(const QString &error)
     }
 }
 
-void Backend::get(const QUrl &url, Handler ok, std::function<void(const QString &)> fail)
+void Backend::get(const QUrl &url, Handler ok, Failure fail, bool anySession)
 {
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Zapper/" APP_VERSION));
     request.setTransferTimeout(45s);
     QNetworkReply *reply = m_net.get(request);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, session = m_session, ok, fail] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, anySession, session = m_session, ok, fail] {
         reply->deleteLater();
-        if (session != m_session)
+        if (session != m_session && !anySession)
             return;
         if (reply->error() == QNetworkReply::NoError)
             return ok(reply->readAll());
@@ -102,14 +237,13 @@ void Backend::login(const QString &server, const QString &user, const QString &p
         }
         // Channel ids belong to a server, so favourites do not carry over to another one.
         if (a.server != m_settings.value("idsServer").toString()) {
-            m_favourites.clear();
-            m_recent.clear();
-            saveIds("favourites", {});
-            saveIds("recent", {});
-            m_channels.setFavourites(m_favourites);
-            m_channels.setRecent(m_recent);
+            m_settings.remove("favourites");
+            m_settings.remove("recent");
             m_settings.setValue("idsServer", a.server);
         }
+        clearChannels();
+        enterSource(QStringLiteral("iptv"));
+        m_settings.setValue("source", m_source);
         m_account = a;
         m_settings.setValue("account/server", a.server);
         m_settings.setValue("account/user", a.user);
@@ -119,48 +253,79 @@ void Backend::login(const QString &server, const QString &user, const QString &p
         QFile::setPermissions(m_settings.fileName(), QFile::ReadOwner | QFile::WriteOwner);
         QFile::remove(guideCachePath());
         emit accountChanged();
-        emit loggedIn();
+        emit sourceChanged();
         reload();
     }, [this](const QString &why) { setBusy(false); setError(why); });
 }
 
 void Backend::logout()
 {
-    ++m_session;
     m_account = {};
     m_settings.remove("account");
     m_settings.sync();
-    QFile::remove(guideCachePath());
-    m_guideTimer.stop();
-    m_channels.setChannels({});
-    m_channels.setGuide({});
-    m_categories.clear();
-    m_guideStatus.clear();
-    ++m_guideRevision;
-    setBusy(false);
-    setError({});
-    emit categoriesChanged();
-    emit guideChanged();
+    if (!onTuner()) {
+        ++m_session;
+        QFile::remove(guideCachePath());
+        clearChannels();
+        if (hasTuner())
+            setSource(QStringLiteral("hdhr"));
+    }
     emit accountChanged();
 }
 
 void Backend::reload()
 {
-    if (!hasAccount())
+    if (!(onTuner() ? hasTuner() : hasAccount()))
         return;
     ++m_session;
     setError({});
     setBusy(true);
     QFile cache(guideCachePath());
-    if (m_guideRevision == 0 && cache.open(QFile::ReadOnly))
+    if (!m_haveGuide && cache.open(QFile::ReadOnly))
         applyGuide(cache.readAll(), true);
     loadChannels();
-    loadGuide();
+    if (!onTuner())
+        loadGuide(); // the tuner's needs its key first
     m_guideTimer.start();
+}
+
+void Backend::setChannels(const QList<Channel> &channels, const QString &ifEmpty)
+{
+    setBusy(false);
+    if (channels.isEmpty())
+        return setError(ifEmpty);
+    m_channels.setChannels(channels);
+    m_channels.setLogos(m_logos);
+    emit ready();
 }
 
 void Backend::loadChannels()
 {
+    const Failure failed = [this](const QString &why) { setBusy(false); setError(why); };
+    if (onTuner()) {
+        const auto unreachable = [this](const QString &) {
+            setBusy(false);
+            m_tunerLost = true;
+            setError(QStringLiteral("Couldn't reach the HDHomeRun. Check that it is on and on this network."));
+            m_finder.search(); // it may have a new address
+        };
+        get(QUrl(m_tuner.baseUrl + u"/lineup.json"), [this](const QByteArray &data) {
+            m_tunerLost = false;
+            const QList<Channel> list = Hdhr::parseLineup(data);
+            m_categories.clear();
+            const auto has = [&](const QString &id) {
+                return std::any_of(list.begin(), list.end(), [&](const Channel &c) { return c.categories.contains(id); });
+            };
+            if (has(QStringLiteral("hd")))
+                m_categories << QVariantMap{{"id", "hd"}, {"name", "HD"}};
+            if (has(QStringLiteral("box")))
+                m_categories << QVariantMap{{"id", "box"}, {"name", "HDHomeRun Favourites"}};
+            emit categoriesChanged();
+            setChannels(list, QStringLiteral("The HDHomeRun has no channels. Run a channel scan on its own web page first."));
+        }, unreachable);
+        loadGuide();
+        return;
+    }
     get(Xtream::apiUrl(m_account, "get_live_categories"), [this](const QByteArray &data) {
         m_categories.clear();
         for (const Category &c : Xtream::parseCategories(data))
@@ -168,38 +333,59 @@ void Backend::loadChannels()
         emit categoriesChanged();
     }, [](const QString &) {}); // the channel request reports any problem
     get(Xtream::apiUrl(m_account, "get_live_streams"), [this](const QByteArray &data) {
-        const QList<Channel> list = Xtream::parseChannels(data);
-        setBusy(false);
-        if (list.isEmpty())
-            return setError(QStringLiteral("The server didn't return any live channels."));
-        m_channels.setChannels(list);
-        emit ready();
-    }, [this](const QString &why) { setBusy(false); setError(why); });
+        setChannels(Xtream::parseChannels(data), QStringLiteral("The server didn't return any live channels."));
+    }, failed);
 }
 
 void Backend::loadGuide()
 {
-    if (m_guideRevision == 0) {
+    if (!m_haveGuide) {
         m_guideStatus = QStringLiteral("Loading guide…");
         emit guideChanged();
     }
+    if (onTuner()) {
+        // The key for the guide service changes, so ask the tuner for it every time.
+        get(QUrl(m_tuner.baseUrl + u"/discover.json"), [this](const QByteArray &data) {
+            const Hdhr::Device tuner = Hdhr::parseDevice(data, m_tuner.baseUrl);
+            if (!tuner.isValid() || tuner.auth.isEmpty())
+                return guideFailed();
+            saveTuner(tuner);
+            loadTunerGuide(true);
+        }, [this](const QString &) { guideFailed(); });
+        return;
+    }
     get(Xtream::epgUrl(m_account), [this](const QByteArray &data) { applyGuide(data, false); },
-        [this](const QString &) {
-            m_guideStatus = m_guideRevision ? QStringLiteral("Couldn't update the guide; showing the last copy")
-                                            : QStringLiteral("The guide couldn't be loaded");
-            emit guideChanged();
+        [this](const QString &) { guideFailed(); });
+}
+
+void Backend::loadTunerGuide(bool full)
+{
+    get(Hdhr::guideUrl(m_tuner, full), [this](const QByteArray &data) { applyGuide(data, false); },
+        [this, full](const QString &) {
+            if (full)
+                loadTunerGuide(false); // not every tuner is entitled to the long guide
+            else
+                guideFailed();
         });
+}
+
+void Backend::guideFailed()
+{
+    m_guideStatus = m_haveGuide ? QStringLiteral("Couldn't update the guide; showing the last copy")
+                                : QStringLiteral("The guide couldn't be loaded");
+    emit guideChanged();
 }
 
 void Backend::applyGuide(const QByteArray &data, bool fromCache)
 {
-    auto *watcher = new QFutureWatcher<Guide>(this);
-    connect(watcher, &QFutureWatcher<Guide>::finished, this,
+    using Watcher = QFutureWatcher<Hdhr::Listing>;
+    auto *watcher = new Watcher(this);
+    connect(watcher, &Watcher::finished, this,
             [this, watcher, data, fromCache, session = m_session] {
         watcher->deleteLater();
         if (session != m_session)
             return;
-        const Guide guide = watcher->result();
+        const auto [guide, logos] = watcher->result();
         if (guide.isEmpty()) {
             if (!fromCache) {
                 m_guideStatus = QStringLiteral("The guide has no programmes");
@@ -208,6 +394,9 @@ void Backend::applyGuide(const QByteArray &data, bool fromCache)
             return;
         }
         m_channels.setGuide(guide);
+        m_logos = logos;
+        m_channels.setLogos(logos);
+        m_haveGuide = true;
         ++m_guideRevision;
         m_guideStatus = QStringLiteral("Guide covers %1 channels").arg(guide.size());
         emit guideChanged();
@@ -219,29 +408,32 @@ void Backend::applyGuide(const QByteArray &data, bool fromCache)
             }
         }
     });
-    watcher->setFuture(QtConcurrent::run([data] { return Epg::parse(Epg::gunzip(data)); }));
+    watcher->setFuture(QtConcurrent::run([data, tuner = onTuner()] {
+        const QByteArray plain = Epg::gunzip(data);
+        return tuner ? Hdhr::parseGuide(plain) : Hdhr::Listing{Epg::parse(plain), {}};
+    }));
 }
 
 QString Backend::guideCachePath() const
 {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     QDir().mkpath(dir);
-    return dir + "/guide.xml";
+    return dir + (onTuner() ? "/guide-hdhomerun.xml" : "/guide.xml");
 }
 
-void Backend::saveIds(const char *key, const QList<int> &ids)
+void Backend::saveIds(const char *name, const QList<int> &ids)
 {
     QStringList out;
     for (int id : ids)
         out << QString::number(id);
-    m_settings.setValue(key, out.join(u','));
+    m_settings.setValue(key(name), out.join(u','));
 }
 
-QList<int> Backend::loadIds(const char *key) const
+QList<int> Backend::loadIds(const char *name) const
 {
     // QSettings splits unquoted commas into a list, so accept either form.
     QList<int> out;
-    for (const QString &s : m_settings.value(key).toStringList().join(u',').split(u',', Qt::SkipEmptyParts))
+    for (const QString &s : m_settings.value(key(name)).toStringList().join(u',').split(u',', Qt::SkipEmptyParts))
         out << s.toInt();
     return out;
 }
@@ -269,7 +461,7 @@ QVariantMap Backend::channel(int id) const
     const Channel *c = m_channels.find(id);
     if (!c)
         return {};
-    QVariantMap map{{"id", c->id}, {"num", c->num}, {"name", c->name}, {"logo", c->logo},
+    QVariantMap map{{"id", c->id}, {"num", c->number}, {"name", c->name}, {"logo", c->logo},
                     {"favourite", m_favourites.contains(id)}};
     const QList<Programme> list = m_channels.programmes(id);
     const qint64 t = QDateTime::currentSecsSinceEpoch();
@@ -289,6 +481,10 @@ QVariantMap Backend::channel(int id) const
 
 QUrl Backend::streamUrl(int id, bool alternate) const
 {
+    if (onTuner()) {
+        const Channel *c = m_channels.find(id);
+        return c && !alternate ? QUrl(c->url) : QUrl();
+    }
     const bool ts = (format() == u"ts") != alternate;
     return Xtream::streamUrl(m_account, id, ts ? QStringLiteral("ts") : QStringLiteral("m3u8"));
 }

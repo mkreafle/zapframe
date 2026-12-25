@@ -73,7 +73,7 @@ FocusScope {
             id: row
             required property int index
             required property int channelId
-            required property int num
+            required property string num
             required property string name
             required property string logo
             readonly property bool current: ListView.isCurrentItem

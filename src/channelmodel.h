@@ -21,6 +21,7 @@ public:
 
     void setChannels(const QList<Channel> &channels);
     void setGuide(const Guide &guide);
+    void setLogos(const QHash<QString, QString> &logos); // by epgId, for channels without one
     void setFavourites(const QSet<int> &ids);
     void setRecent(const QList<int> &ids);
     void setFilter(const QString &category, const QString &search);

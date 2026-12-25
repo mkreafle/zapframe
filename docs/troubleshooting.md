@@ -12,6 +12,10 @@ one, not keyboard and mouse. The terminal output says "Controller connected" whe
 channels work, the server is probably sending nothing for that one. Settings > Stream Format switches
 between MPEG-TS and HLS.
 
+**No HDHomeRun is found.** It must be on the same network, not a guest network or behind a VPN. If its web
+page opens in a browser, type the same address under Settings > TV Source > HDHomeRun. A firewall can
+block the search but not the typed address.
+
 **The picture is broken or stutters.** Turn off Settings > Hardware Decoding. The options panel (Menu
 while watching) shows the resolution, codec and decoder in use. On the Steam Frame, software decoding
 is what testing showed.

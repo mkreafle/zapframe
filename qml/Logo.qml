@@ -5,7 +5,7 @@ import Zapper
 Item {
     id: logo
     property string source
-    property int number
+    property string number
     Image {
         id: image
         anchors.fill: parent

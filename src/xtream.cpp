@@ -87,6 +87,7 @@ QList<Channel> parseChannels(const QByteArray &json)
         if (c.id <= 0)
             continue;
         c.num = num(o.value(u"num"));
+        c.number = QString::number(c.num);
         c.name = str(o.value(u"name")).trimmed();
         c.logo = str(o.value(u"stream_icon"));
         c.epgId = str(o.value(u"epg_channel_id"));

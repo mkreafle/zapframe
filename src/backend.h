@@ -1,5 +1,7 @@
 #pragma once
 #include "channelmodel.h"
+#include "hdhr.h"
+#include "tunerfinder.h"
 #include <QNetworkAccessManager>
 #include <QSettings>
 #include <QTimer>
@@ -8,13 +10,18 @@
 
 class QNetworkReply;
 
-// Account, channel list, guide and preferences. Everything QML needs except the video itself.
+// TV sources (an IPTV account, an HDHomeRun tuner), channel list, guide and preferences. Everything QML needs except the video itself.
 class Backend : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(ChannelModel *channels READ channels CONSTANT)
     Q_PROPERTY(QVariantList categories READ categories NOTIFY categoriesChanged)
+    Q_PROPERTY(QString source READ source WRITE setSource NOTIFY sourceChanged) // "iptv" or "hdhr"
+    Q_PROPERTY(bool hasSource READ hasSource NOTIFY accountChanged)
     Q_PROPERTY(bool hasAccount READ hasAccount NOTIFY accountChanged)
+    Q_PROPERTY(bool hasTuner READ hasTuner NOTIFY accountChanged)
+    Q_PROPERTY(QString tunerInfo READ tunerInfo NOTIFY accountChanged)
+    Q_PROPERTY(QString streamProblem READ streamProblem NOTIFY streamProblemChanged)
     Q_PROPERTY(QVariantMap account READ account NOTIFY accountChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -30,7 +37,13 @@ public:
 
     ChannelModel *channels() { return &m_channels; }
     QVariantList categories() const { return m_categories; }
+    QString source() const { return m_source; }
+    void setSource(const QString &source);
+    bool hasSource() const { return hasAccount() || hasTuner(); }
     bool hasAccount() const { return m_account.isValid(); }
+    bool hasTuner() const { return m_tuner.isValid(); }
+    QString tunerInfo() const;
+    QString streamProblem() const { return m_streamProblem; }
     QVariantMap account() const;
     bool busy() const { return m_busy; }
     QString error() const { return m_error; }
@@ -49,6 +62,9 @@ public:
 
     Q_INVOKABLE void login(const QString &server, const QString &user, const QString &password, const QString &epgUrl);
     Q_INVOKABLE void logout();
+    Q_INVOKABLE void addTuner(const QString &address); // and switch to it
+    Q_INVOKABLE void explainFailure(int id); // sets streamProblem, if the source can tell
+    Q_INVOKABLE void clearProblem();
     Q_INVOKABLE void reload();
     Q_INVOKABLE void setFilter(const QString &category, const QString &search) { m_channels.setFilter(category, search); }
     Q_INVOKABLE void toggleFavourite(int id);
@@ -61,37 +77,54 @@ public:
 
 signals:
     void categoriesChanged();
+    void sourceChanged();
     void accountChanged();
+    void streamProblemChanged();
     void busyChanged();
     void errorChanged();
     void guideChanged();
     void preferencesChanged();
-    void loggedIn();
     void ready(); // channel list loaded
 
 private:
     using Handler = std::function<void(const QByteArray &)>;
-    void get(const QUrl &url, Handler ok, std::function<void(const QString &)> fail);
+    using Failure = std::function<void(const QString &)>;
+    void get(const QUrl &url, Handler ok, Failure fail, bool anySession = false);
+    bool onTuner() const { return m_source == u"hdhr"; }
+    QByteArray key(const char *name) const; // settings that each source has its own of
+    void enterSource(const QString &source);
+    void clearChannels();
+    void probeTuner(const QString &baseUrl, bool use);
+    void saveTuner(const Hdhr::Device &tuner);
+    void setChannels(const QList<Channel> &channels, const QString &ifEmpty);
+    void loadTunerGuide(bool full);
+    void guideFailed();
     void set(const char *key, const QVariant &value);
     void setBusy(bool busy);
     void setError(const QString &error);
     void loadChannels();
     void loadGuide();
     void applyGuide(const QByteArray &data, bool fromCache);
-    void saveIds(const char *key, const QList<int> &ids);
-    QList<int> loadIds(const char *key) const;
+    void saveIds(const char *name, const QList<int> &ids);
+    QList<int> loadIds(const char *name) const;
     QString guideCachePath() const;
 
     QSettings m_settings;
     QNetworkAccessManager m_net;
     ChannelModel m_channels;
+    QString m_source;
     Account m_account;
+    Hdhr::Device m_tuner;
+    TunerFinder m_finder;
+    QHash<QString, QString> m_logos; // from the tuner's guide
     QVariantList m_categories;
     QSet<int> m_favourites;
     QList<int> m_recent;
     QTimer m_clock, m_guideTimer;
-    QString m_error, m_guideStatus;
+    QString m_error, m_guideStatus, m_streamProblem;
     int m_guideRevision = 0;
     int m_session = 0; // bumped on login/logout so late replies are dropped
     bool m_busy = false;
+    bool m_haveGuide = false;
+    bool m_tunerLost = false; // so another one may take its place
 };

@@ -6,26 +6,34 @@ FocusScope {
     property string streamInfo
     signal leaveLeft
     signal editAccount
-    signal signedOut
+    property Item keyboard
 
     // kind: switch, choice or action
+    readonly property bool tuner: backend.source === "hdhr"
     readonly property var items: [
+        { key: "source", kind: "choice", name: "TV Source", options: ["IPTV", "HDHomeRun"], at: tuner ? 1 : 0,
+          note: (backend.hasTuner ? "Found " + backend.tunerInfo + "." : "No HDHomeRun found on this network. Choose it to enter its address.") + (backend.error ? "\n" + backend.error : "") },
         { key: "awake", kind: "switch", name: "Keep Screen On", on: backend.keepAwake, note: "Stops dimming and sleep while TV plays.\n" + (headset.worn ? keepAwake.status : "The headset is off, so it may sleep.") },
         { key: "resume", kind: "switch", name: "Start with Last Channel", on: backend.resumeLast, note: "Goes straight to TV when the app opens." },
         { key: "hw", kind: "switch", name: "Hardware Decoding", on: backend.hardwareDecoding, note: "Saves battery. Turn off if the picture is garbled." + (streamInfo ? "\nNow playing: " + streamInfo : "") },
-        { key: "format", kind: "choice", name: "Stream Format", options: ["MPEG-TS", "HLS"], at: backend.format === "ts" ? 0 : 1, note: "MPEG-TS starts faster. The other one is tried automatically if a channel keeps failing. Applies from the next channel change." },
-        { key: "refresh", kind: "action", name: backend.busy ? "Refreshing…" : "Refresh Channels and Guide", note: backend.error || backend.guideStatus },
-        { key: "account", kind: "action", name: "Change Server or Login", note: backend.account.user + " on " + backend.account.server },
-        { key: "signout", kind: "action", name: "Sign Out", note: "Removes the saved login from this device.\nVersion " + backend.version }]
+        ...(tuner ? [] : [{ key: "format", kind: "choice", name: "Stream Format", options: ["MPEG-TS", "HLS"], at: backend.format === "ts" ? 0 : 1, note: "MPEG-TS starts faster. The other one is tried automatically if a channel keeps failing. Applies from the next channel change." }]),
+        { key: "refresh", kind: "action", name: backend.busy ? "Refreshing…" : "Refresh Channels and Guide", note: (backend.error || backend.guideStatus) + "\nVersion " + backend.version },
+        { key: "account", kind: "action", name: backend.hasAccount ? "Change Server or Login" : "Add an IPTV Server", note: backend.hasAccount ? backend.account.user + " on " + backend.account.server : "Sign in to an Xtream Codes server." },
+        ...(backend.hasAccount ? [{ key: "signout", kind: "action", name: "Sign Out of IPTV", note: "Removes the saved login from this device." }] : [])]
 
     function activate(key) {
-        if (key === "awake") backend.keepAwake = !backend.keepAwake
+        if (key === "source") {
+            if (tuner) { if (backend.hasAccount) backend.source = "iptv"; else editAccount() }
+            else if (backend.hasTuner) backend.source = "hdhr"
+            else keyboard.open("HDHomeRun address", "", false, null, (ok, text) => { if (ok) backend.addTuner(text); focusContent() })
+        }
+        else if (key === "awake") backend.keepAwake = !backend.keepAwake
         else if (key === "resume") backend.resumeLast = !backend.resumeLast
         else if (key === "hw") backend.hardwareDecoding = !backend.hardwareDecoding
         else if (key === "format") backend.format = backend.format === "ts" ? "m3u8" : "ts"
         else if (key === "refresh") { if (!backend.busy) backend.reload() }
         else if (key === "account") editAccount()
-        else { signedOut(); backend.logout() }
+        else backend.logout()
     }
     function open() { list.currentIndex = 0 }
     function focusContent() { list.forceActiveFocus() }
@@ -74,7 +82,7 @@ FocusScope {
                         required property string modelData
                         required property int index
                         readonly property bool on: entry.at === index
-                        width: 150; height: 46
+                        width: 172; height: 46
                         topLeftRadius: index ? 0 : 23; bottomLeftRadius: topLeftRadius
                         topRightRadius: index === entry.options.length - 1 ? 23 : 0; bottomRightRadius: topRightRadius
                         color: on ? Theme.secondary : "transparent"

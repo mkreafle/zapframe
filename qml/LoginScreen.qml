@@ -34,12 +34,12 @@ FocusScope {
         anchors { right: parent.right; rightMargin: 48; verticalCenter: parent.verticalCenter }
         spacing: 12
         Keys.onPressed: e => {
-            const order = [server, user, password, epg, connectButton]
+            const order = [server, user, password, epg, connectButton, tunerButton]
             const at = order.findIndex(i => i.activeFocus)
             if (e.key === Qt.Key_Down && at < order.length - 1) { order[at + 1].forceActiveFocus(); e.accepted = true }
             else if (e.key === Qt.Key_Up && at > 0) { order[at - 1].forceActiveFocus(); e.accepted = true }
             else if (e.key === Qt.Key_Menu) { login.submit(); e.accepted = true }
-            else if (e.key === Qt.Key_Escape && backend.hasAccount) { login.cancelled(); e.accepted = true }
+            else if (e.key === Qt.Key_Escape && backend.hasSource) { login.cancelled(); e.accepted = true }
         }
         Field { id: server; focus: true; label: "Server address"; placeholder: "https://example.com"
             onKeyboardRequested: login.edit(server); onSubmitted: user.forceActiveFocus() }
@@ -50,5 +50,11 @@ FocusScope {
         Field { id: epg; label: "Guide address (optional)"; placeholder: "Uses the server's own guide"
             onKeyboardRequested: login.edit(epg); onSubmitted: login.submit() }
         PushButton { id: connectButton; text: backend.busy ? "Connecting…" : "Connect"; onClicked: login.submit() }
+        PushButton { id: tunerButton; text: backend.hasTuner ? "Watch HDHomeRun Instead" : "Use an HDHomeRun"
+            onClicked: {
+                if (!backend.hasTuner) login.keyboard.open("HDHomeRun address", "", false, null, (ok, text) => { if (ok) backend.addTuner(text); tunerButton.forceActiveFocus() })
+                else if (backend.source === "hdhr") { backend.reload(); login.cancelled() }
+                else backend.source = "hdhr"
+            } }
     }
 }

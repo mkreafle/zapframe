@@ -14,6 +14,7 @@
 namespace {
 constexpr int kMaxAttempts = 8;
 constexpr qint64 kStallMs = 20000;  // no picture movement for this long means the stream is dead
+constexpr qint64 kFirstWaitMs = 40000; // some servers only start encoding when a channel is opened
 constexpr qint64 kStableMs = 15000; // playing this long resets the retry count
 
 class VideoRenderer : public QQuickFramebufferObject::Renderer
@@ -124,7 +125,9 @@ Player::Player(QQuickItem *parent)
     const std::pair<const char *, const char *> options[] = {
         {"config", "no"}, {"vo", "libmpv"}, {"idle", "yes"}, {"input-default-bindings", "no"},
         {"osd-level", "0"}, {"load-scripts", "no"},
-        {"user-agent", "Zapper/" APP_VERSION}, {"network-timeout", "15"},
+        {"user-agent", "Zapper/" APP_VERSION}, {"network-timeout", "45"}, // the watchdog is quicker
+        // Streams with unknown data tracks are otherwise studied for many seconds before they start.
+        {"demuxer-lavf-analyzeduration", "1"},
         {"cache", "yes"}, {"demuxer-max-bytes", "64MiB"}, {"demuxer-max-back-bytes", "8MiB"},
         // Start after a short buffer; Wi-Fi hiccups on a handheld are then invisible.
         {"cache-pause-initial", "yes"}, {"cache-pause-wait", "1"},
@@ -273,7 +276,8 @@ void Player::watchdog()
         return retry();
     if (m_playingSince.isValid() && m_state == Playing && m_playingSince.elapsed() > kStableMs)
         m_attempt = 0;
-    if (m_lastProgress.elapsed() > kStallMs)
+    const bool starting = m_attempt == 0 && !m_playingSince.isValid();
+    if (m_lastProgress.elapsed() > (starting ? kFirstWaitMs : kStallMs))
         streamLost();
 }
 

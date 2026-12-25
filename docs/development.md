@@ -7,7 +7,8 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 | Path | What it does |
 |---|---|
 | `src/backend` | Account, channels, guide, favourites and preferences, exposed to QML |
-| `src/xtream`, `src/epg` | Xtream Codes API and XMLTV parsing |
+| `src/xtream`, `src/hdhr`, `src/epg` | Xtream Codes, HDHomeRun and XMLTV parsing, without I/O |
+| `src/tunerfinder` | Searches the network for HDHomeRun tuners |
 | `src/player` | mpv, reconnecting, stall detection |
 | `src/keepawake` | Holds off dimming and sleep |
 | `src/headset` | Notices when a Steam Frame is taken off |
@@ -21,6 +22,10 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 - **Dimming in Game Mode.** Steam ignores the usual inhibitors there. It watches gamescope's
   `GAMESCOPE_INPUT_COUNTER` root window property, which only key events raise. Zapper taps F24 through
   XTEST, which is why the Flatpak asks for full X11 access.
+- **HDHomeRun.** Found by a UDP broadcast on port 65001. The key for the guide service (`DeviceAuth`)
+  changes, so it is read from the tuner before every guide download; never log it. When a channel fails,
+  the reason is in the stream's `X-HDHomeRun-Error` header.
+- **moc.** Raw strings that hold web addresses make it skip the test class. Use `json()` in the tests.
 - **Controllers in Game Mode.** SDL hides Steam's virtual controller unless
   `SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1`. Zapper sets it.
 - **Reconnecting.** A dropped or stalled channel is retried up to 8 times. After the second retry it

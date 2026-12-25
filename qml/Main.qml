@@ -23,6 +23,7 @@ Window {
         if (!id) return
         currentId = id
         watch.flash()
+        backend.clearProblem()
         zapTimer.interval = delay
         zapTimer.restart()
     }
@@ -44,7 +45,7 @@ Window {
         show("watch")
     }
 
-    Component.onCompleted: show(backend.hasAccount ? "browse" : "login")
+    Component.onCompleted: show(backend.hasSource ? "browse" : "login")
     onClosing: player.stop()
     // Ctrl+Q quits from anywhere; F11 toggles full screen
     Shortcut { sequences: ["Ctrl+Q"]; onActivated: Qt.quit() }
@@ -85,7 +86,14 @@ Window {
                 root.watchChannel(backend.lastChannel())
             root.started = true
         }
-        function onLoggedIn() { player.stop(); root.currentId = 0; root.show("browse") }
+        function onSourceChanged() {
+            zapTimer.stop(); player.stop(); root.currentId = 0
+            browse.search = ""; browse.setCategory("")
+            if (root.page !== "settings") root.show("browse")
+        }
+        function onAccountChanged() {
+            if (!backend.hasSource && root.page !== "login") { player.stop(); root.currentId = 0; root.show("login") }
+        }
     }
 
     Player {
@@ -93,6 +101,7 @@ Window {
         anchors.fill: parent
         hardwareDecoding: backend.hardwareDecoding
         away: !headset.worn
+        onStateChanged: if (state === Player.Failed || (state === Player.Reconnecting && attempt > 1)) backend.explainFailure(root.currentId)
     }
 
     Item { // laid out for the Deck's 1280x800 and scaled to whatever the screen is
@@ -180,7 +189,7 @@ Window {
                             streamInfo: player.streamInfo
                             onLeaveLeft: rail.forceActiveFocus()
                             onEditAccount: root.show("login")
-                            onSignedOut: { player.stop(); root.currentId = 0; root.show("login") }
+                            keyboard: keyboard
                         }
                         LoginScreen {
                             id: login
@@ -197,7 +206,7 @@ Window {
                                : root.page === "browse" ? [["A", "Enter", "Watch"], ["X", "F", "Favourite"], ["Y", "G", "Guide"], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group"], ["☰", "S", "Settings"]].concat(tv)
                                : root.page === "guide" ? [["A", "Enter", "Watch channel"], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "2 hours"], [gamepad.oneHanded ? "R2" : "L2", "Home", "Now"], ["X", "F", "Favourite"]].concat(tv)
                                : root.page === "settings" ? [["A", "Enter", "Change"]].concat(tv)
-                               : [["A", "Enter", gamepad.inUse ? "Edit" : "Next"], ["☰", "Menu", "Connect"]].concat(backend.hasAccount ? [["B", "Esc", "Cancel"]] : [])
+                               : [["A", "Enter", gamepad.inUse ? "Edit" : "Next"], ["☰", "Menu", "Connect"]].concat(backend.hasSource ? [["B", "Esc", "Cancel"]] : [])
                     }
                     Label {
                         anchors { right: parent.right; rightMargin: 28; bottom: parent.bottom; bottomMargin: 18 }

@@ -11,23 +11,25 @@ FocusScope {
     signal picked(int id)
     signal leaveLeft
 
-    readonly property var groups: [
+    readonly property var groups: (backend.hasAccount && backend.hasTuner
+        ? [{ id: "source", name: backend.source === "hdhr" ? "HDHomeRun" : "IPTV", icon: "swap" }] : []).concat([
         { id: "", name: "All" }, { id: "favourites", name: "Favourites", icon: "star" },
-        { id: "recent", name: "Recent", icon: "history" }]
-        .concat(backend.categories, [{ id: "search", name: search || "Search", icon: "search" }])
+        { id: "recent", name: "Recent", icon: "history" }],
+        backend.categories, [{ id: "search", name: search || "Search", icon: "search" }])
     readonly property int selectedId: { backend.channels.count; return backend.channels.idAt(list.currentIndex) }
     readonly property var info: { tick; backend.guideRevision; return backend.channel(selectedId) }
 
     function setCategory(id) {
         category = id
         backend.setFilter(id === "search" ? "" : id, id === "search" ? search : "")
-        chips.currentIndex = Math.max(0, groups.findIndex(g => g.id === id))
+        chips.sync()
         list.currentIndex = Math.max(0, backend.channels.rowOf(currentId))
         list.positionViewAtIndex(list.currentIndex, ListView.Center)
     }
     function stepCategory(by) {
-        const n = groups.length - 1 // search needs typing, so it is not a stop here
-        setCategory(groups[(Math.max(0, groups.findIndex(g => g.id === category)) + by + n) % n].id)
+        // Search needs typing and the source reloads everything, so neither is a stop here.
+        const stops = groups.filter(g => g.id !== "search" && g.id !== "source"), n = stops.length
+        setCategory(stops[(Math.max(0, stops.findIndex(g => g.id === category)) + by + n) % n].id)
         focusContent()
     }
     function open() {
@@ -66,9 +68,14 @@ FocusScope {
             focused: ListView.isCurrentItem && chips.activeFocus
             onTapped: { chips.currentIndex = index; chips.activate() }
         }
+        // A new set of chips resets the position, and the source chip may shift the others along.
+        function sync() { currentIndex = Math.max(0, browse.groups.findIndex(g => g.id === browse.category)) }
+        onModelChanged: Qt.callLater(sync)
+        onActiveFocusChanged: if (activeFocus) sync()
         function activate() {
             const id = browse.groups[currentIndex].id
             if (id === "search") browse.startSearch()
+            else if (id === "source") backend.source = backend.source === "hdhr" ? "iptv" : "hdhr"
             else { browse.setCategory(id); browse.focusContent() }
         }
         Keys.onPressed: e => {
@@ -101,7 +108,7 @@ FocusScope {
             id: item
             required property int index
             required property int channelId
-            required property int num
+            required property string num
             required property string name
             required property string logo
             required property bool favourite
@@ -177,7 +184,7 @@ FocusScope {
         Column {
             anchors { fill: parent; margins: 24 }
             spacing: 10
-            Logo { width: 96; height: 72; source: browse.info.logo ?? ""; number: browse.info.num ?? 0 }
+            Logo { width: 96; height: 72; source: browse.info.logo ?? ""; number: browse.info.num ?? "" }
             Label { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 3; text: browse.info.now?.title ?? browse.info.name ?? ""; font { pixelSize: 26; weight: Font.Medium } }
             Label { visible: text; text: Theme.span(browse.info.now); color: Theme.primary; font.pixelSize: 17 }
             Label {

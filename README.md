@@ -1,7 +1,8 @@
 # Zapper
 
 A live TV (IPTV) client for Steam Deck, Steam Frame and any Linux desktop, packaged as a Flatpak.
-It signs in to Xtream Codes servers, including Dispatcharr, and everything works from a controller.
+It plays from Xtream Codes servers, including Dispatcharr, and from HDHomeRun tuners on your network.
+Everything works from a controller.
 The screen stays on while you watch, including in SteamOS Game Mode.
 
 ![Channel list](docs/images/channels.png)
@@ -10,7 +11,7 @@ The screen stays on while you watch, including in SteamOS Game Mode.
 |---|---|
 | ![Guide](docs/images/guide.png) | ![Options](docs/images/options.png) |
 
-Zapper is only a player. It comes with no channels: you need a server and a login of your own.
+Zapper is only a player. It comes with no channels: you need a server login or an HDHomeRun of your own.
 
 ## Install
 
@@ -33,6 +34,21 @@ Artwork for the library entry is in [art/](art/).
 
 **First start:** enter the server address, username and password. The guide address is optional; when it
 is empty, Zapper asks the server for its guide.
+
+## HDHomeRun
+
+Zapper looks for a tuner on your network when it starts and remembers it. If the search finds nothing,
+choose **TV Source > HDHomeRun** in Settings and type its address. Without an IPTV login, choose
+**Watch HDHomeRun Instead** on the sign-in screen.
+
+With both set up, the first button above the channel list switches between them. Each keeps its own
+favourites and recent channels.
+
+- Copy-protected channels are left out, as only SiliconDust's own apps can play them.
+- The guide comes from SiliconDust's online service, which Zapper asks using the tuner's own key. How many
+  days it covers depends on what they provide for your tuner.
+- Every channel being watched takes one tuner. When all are busy, Zapper says so.
+- If you have several, Zapper uses the first one that answers, or the one whose address you type.
 
 ## Controls
 

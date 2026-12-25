@@ -6,8 +6,10 @@
 
 struct Channel {
     int id = 0;
-    int num = 0;
+    int num = 0;       // sort order
+    QString number;    // as shown, such as 5.1
     QString name, logo, epgId;
+    QString url;       // only when the source gives a ready address
     QStringList categories;
 };
 

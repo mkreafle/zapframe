@@ -15,7 +15,7 @@ QVariant ChannelModel::data(const QModelIndex &index, int role) const
     const Channel &c = m_all[m_rows[index.row()]];
     switch (role) {
     case IdRole: return c.id;
-    case NumRole: return c.num;
+    case NumRole: return c.number;
     case NameRole: return c.name;
     case LogoRole: return c.logo;
     case FavouriteRole: return m_favourites.contains(c.id);
@@ -49,6 +49,15 @@ void ChannelModel::setChannels(const QList<Channel> &channels)
 
 void ChannelModel::setGuide(const Guide &guide) { m_guide = guide; refreshNow(); }
 
+void ChannelModel::setLogos(const QHash<QString, QString> &logos)
+{
+    for (Channel &c : m_all)
+        if (c.logo.isEmpty())
+            c.logo = logos.value(c.epgId);
+    if (count())
+        emit dataChanged(index(0), index(count() - 1), {LogoRole});
+}
+
 void ChannelModel::setFavourites(const QSet<int> &ids)
 {
     m_favourites = ids;
@@ -79,7 +88,7 @@ void ChannelModel::rebuild()
     m_rows.clear();
     const auto matches = [&](const Channel &c) {
         return m_search.isEmpty() || c.name.contains(m_search, Qt::CaseInsensitive)
-            || QString::number(c.num) == m_search;
+            || c.number == m_search;
     };
     if (m_category == u"recent") {
         for (int id : std::as_const(m_recent))
