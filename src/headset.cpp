@@ -14,7 +14,7 @@ QByteArray readFile(const QString &path)
 
 // Phones have proximity sensors too, where "near" means the opposite of "watching", so this only
 // trusts the sensor on ARM SteamOS.
-bool isSteamFrame()
+bool onSteamFrame()
 {
 #ifdef Q_PROCESSOR_ARM_64
     QByteArray os = readFile("/run/host/os-release"); // the real system, seen from a Flatpak
@@ -30,7 +30,7 @@ QString findSensor()
 {
     if (const QString test = qEnvironmentVariable("ZAPPER_TEST_SENSOR"); !test.isEmpty())
         return test;
-    if (!isSteamFrame())
+    if (!onSteamFrame())
         return {};
     const QDir devices("/sys/bus/iio/devices");
     for (const QString &name : devices.entryList({"iio:device*"}, QDir::Dirs | QDir::NoDotAndDotDot))
@@ -38,6 +38,12 @@ QString findSensor()
             return devices.filePath(name);
     return {};
 }
+}
+
+bool Headset::isSteamFrame()
+{
+    static const bool frame = qEnvironmentVariableIsSet("ZAPPER_TEST_SENSOR") || onSteamFrame();
+    return frame;
 }
 
 Headset::Headset(QObject *parent) : QObject(parent), m_sensor(findSensor())

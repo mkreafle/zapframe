@@ -28,6 +28,7 @@ class Headset : public QObject
 public:
     explicit Headset(QObject *parent = nullptr);
     bool worn() const { return m_worn; }
+    static bool isSteamFrame(); // also true when a test sensor stands in for the headset's
 
 signals:
     void wornChanged();

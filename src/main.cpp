@@ -62,8 +62,8 @@ int main(int argc, char *argv[])
 
     Backend backend;
     KeepAwake keepAwake;
-    Gamepad gamepad;
     Headset headset;
+    Gamepad gamepad(Headset::isSteamFrame()); // its right controller works on its own
     LogoCacheFactory logos;
 
     QQmlApplicationEngine engine;

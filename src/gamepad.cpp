@@ -38,7 +38,7 @@ bool repeats(int key)
 }
 }
 
-Gamepad::Gamepad(QObject *parent) : QObject(parent)
+Gamepad::Gamepad(bool oneHanded, QObject *parent) : QObject(parent), m_oneHanded(oneHanded)
 {
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     // SDL has no window of its own here, so it would otherwise discard everything as unfocused.
@@ -91,24 +91,32 @@ void Gamepad::setInUse(bool inUse)
 
 void Gamepad::poll()
 {
-    // Test hook: a file of "button-name [ms]" lines drives the virtual controller.
+    // Test hook: a file of "button-name [ms]" or "axis-name+ [ms]" lines drives the virtual controller.
     if (m_virtualId) {
         static QStringList script = [] {
             QFile f(qEnvironmentVariable("ZAPPER_TEST_PAD"));
             return f.open(QFile::ReadOnly) ? QString::fromUtf8(f.readAll()).split(u'\n', Qt::SkipEmptyParts) : QStringList();
         }();
         static qint64 due = 3000;
+        constexpr int kAxis = 100; // held axes are numbered from here
         static int down = -1;
         SDL_Joystick *joystick = SDL_GetJoystickFromID(m_virtualId);
         if (joystick && m_clock.elapsed() >= due) {
             if (down >= 0) {
-                SDL_SetJoystickVirtualButton(joystick, down, false);
+                if (down >= kAxis)
+                    SDL_SetJoystickVirtualAxis(joystick, down - kAxis, // a trigger rests at the far end
+                                               down - kAxis >= SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? -32768 : 0);
+                else
+                    SDL_SetJoystickVirtualButton(joystick, down, false);
                 down = -1;
                 due = m_clock.elapsed() + 40;
             } else if (!script.isEmpty()) {
                 const QStringList step = script.takeFirst().split(u' ');
                 const int ms = step.value(1, "40").toInt();
-                if (step[0] != u"wait") {
+                if (step[0].endsWith(u'+') || step[0].endsWith(u'-')) {
+                    down = SDL_GetGamepadAxisFromString(step[0].chopped(1).toLatin1().constData()) + kAxis;
+                    SDL_SetJoystickVirtualAxis(joystick, down - kAxis, step[0].endsWith(u'+') ? 32767 : -32767);
+                } else if (step[0] != u"wait") {
                     down = SDL_GetGamepadButtonFromString(step[0].toLatin1().constData());
                     SDL_SetJoystickVirtualButton(joystick, down, true);
                 }
@@ -141,13 +149,7 @@ void Gamepad::poll()
                 releaseKey(key);
             break;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-            switch (e.gaxis.axis) {
-            case SDL_GAMEPAD_AXIS_LEFTX: axis(Qt::Key_Right, Qt::Key_Left, e.gaxis.value, kStick); break;
-            case SDL_GAMEPAD_AXIS_LEFTY: axis(Qt::Key_Down, Qt::Key_Up, e.gaxis.value, kStick); break;
-            case SDL_GAMEPAD_AXIS_RIGHTY: axis(Qt::Key_PageDown, Qt::Key_PageUp, e.gaxis.value, kStick); break;
-            case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: axis(Qt::Key_Home, 0, e.gaxis.value, kTrigger); break;
-            case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: axis(Qt::Key_End, 0, e.gaxis.value, kTrigger); break;
-            }
+            onAxis(e.gaxis.axis, e.gaxis.value);
             break;
         }
     }
@@ -162,9 +164,26 @@ void Gamepad::poll()
     }
 }
 
-void Gamepad::axis(int positive, int negative, int value, int threshold)
+void Gamepad::onAxis(int id, int value)
 {
-    const int current = m_axisKey.value(positive);
+    switch (id) {
+    case SDL_GAMEPAD_AXIS_LEFTX: return axis(id, Qt::Key_Right, Qt::Key_Left, value, kStick);
+    case SDL_GAMEPAD_AXIS_LEFTY: return axis(id, Qt::Key_Down, Qt::Key_Up, value, kStick);
+    case SDL_GAMEPAD_AXIS_RIGHTX:
+        if (m_oneHanded)
+            axis(id, Qt::Key_Right, Qt::Key_Left, value, kStick);
+        return;
+    case SDL_GAMEPAD_AXIS_RIGHTY:
+        return m_oneHanded ? axis(id, Qt::Key_Down, Qt::Key_Up, value, kStick)
+                           : axis(id, Qt::Key_PageDown, Qt::Key_PageUp, value, kStick);
+    case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: return axis(id, Qt::Key_Home, 0, value, kTrigger);
+    case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: return axis(id, m_oneHanded ? Qt::Key_Home : Qt::Key_End, 0, value, kTrigger);
+    }
+}
+
+void Gamepad::axis(int id, int positive, int negative, int value, int threshold)
+{
+    const int current = m_axisKey.value(id);
     // Once held, the stick must fall well below the threshold to let go, so it cannot chatter.
     const int limit = current ? threshold * 2 / 3 : threshold;
     const int wanted = value > limit ? positive : value < -limit ? negative : 0;
@@ -172,7 +191,7 @@ void Gamepad::axis(int positive, int negative, int value, int threshold)
         return;
     if (current)
         releaseKey(current);
-    m_axisKey[positive] = wanted;
+    m_axisKey[id] = wanted;
     if (wanted)
         press(wanted);
 }

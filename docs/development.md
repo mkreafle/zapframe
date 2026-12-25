@@ -25,15 +25,18 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
   `SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1`. Zapper sets it.
 - **Reconnecting.** A dropped or stalled channel is retried up to 8 times. After the second retry it
   alternates between MPEG-TS and HLS.
-- **Headset sensor.** Only read on ARM SteamOS. If it can't be read, the headset counts as worn.
+- **Headset sensor.** Only read on ARM SteamOS. If it can't be read, the headset counts as worn. While it is off, `Player.away`
+  drops the stream but remembers the channel.
 - **ARM builds under qemu.** CMake's `file(GLOB)` can come back empty for Qt6Gui. `CMakeLists.txt` has a
   guard for it.
+- **One-handed controls.** The Frame's two controllers arrive as one gamepad. The right one has the right
+  stick, A, B, X, Y, Menu, R1 and R2, so on a Frame everything must be reachable from those.
 - **QML names.** Don't call a property `onSomething`: QML takes it for a signal handler.
 
 ## Testing and debugging
 
 | Variable | Value |
 |---|---|
-| `ZAPPER_TEST_PAD` | A file of SDL button names, one per line, with `wait <ms>` for pauses |
+| `ZAPPER_TEST_PAD` | A file of SDL button names, one per line, with `wait <ms>` for pauses. `righty+` or `righty-` pushes an axis; a number after a name holds it that many ms |
 | `ZAPPER_DEBUG` | Any value: print mpv's verbose log. It can contain stream addresses, which include your login |
-| `ZAPPER_TEST_SENSOR` | A file holding a proximity reading, used in place of the headset's sensor |
+| `ZAPPER_TEST_SENSOR` | A file holding a proximity reading, used in place of the headset's sensor. Also turns on the Steam Frame's one-handed controls |

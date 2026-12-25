@@ -7,6 +7,7 @@
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
 #include <QtMath>
+#include <utility>
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
 
@@ -189,6 +190,10 @@ void Player::retry()
 void Player::load()
 {
     m_retryTimer.stop();
+    if (m_away) {
+        m_resume = true;
+        return;
+    }
     m_position = -1;
     m_playingSince.invalidate();
     m_lastProgress.start();
@@ -210,11 +215,31 @@ void Player::load()
     }
 }
 
+void Player::setAway(bool away)
+{
+    if (m_away == away)
+        return;
+    m_away = away;
+    if (away && wanted()) {
+        m_resume = true;
+        halt();
+    } else if (!away && std::exchange(m_resume, false)) {
+        retry();
+    }
+    emit awayChanged();
+}
+
 void Player::stop()
+{
+    m_url.clear();
+    m_resume = false;
+    halt();
+}
+
+void Player::halt()
 {
     m_retryTimer.stop();
     m_watchdog.stop();
-    m_url.clear();
     m_entry = -1;
     const char *command[] = {"stop", nullptr};
     mpv_command_async(m_mpv.get(), 0, command);

@@ -70,6 +70,7 @@ Window {
         id: player
         anchors.fill: parent
         hardwareDecoding: backend.hardwareDecoding
+        away: !headset.worn
     }
 
     Item { // laid out for the Deck's 1280x800 and scaled to whatever the screen is
@@ -170,8 +171,8 @@ Window {
                     Hints {
                         anchors { left: parent.left; leftMargin: 26; bottom: parent.bottom; bottomMargin: 18 }
                         readonly property var tv: root.currentId ? [["B", "Esc", "Back to TV"]] : []
-                        entries: root.page === "browse" ? [["A", "Enter", "Watch"], ["X", "F", "Favourite"], ["Y", "G", "Guide"], ["L1 R1", "[ ]", "Group"], ["☰", "S", "Settings"]].concat(tv)
-                               : root.page === "guide" ? [["A", "Enter", "Watch channel"], ["L1 R1", "[ ]", "2 hours"], ["L2", "Home", "Now"], ["X", "F", "Favourite"]].concat(tv)
+                        entries: root.page === "browse" ? [["A", "Enter", "Watch"], ["X", "F", "Favourite"], ["Y", "G", "Guide"], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group"], ["☰", "S", "Settings"]].concat(tv)
+                               : root.page === "guide" ? [["A", "Enter", "Watch channel"], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "2 hours"], [gamepad.oneHanded ? "R2" : "L2", "Home", "Now"], ["X", "F", "Favourite"]].concat(tv)
                                : root.page === "settings" ? [["A", "Enter", "Change"]].concat(tv)
                                : [["A", "Enter", gamepad.inUse ? "Edit" : "Next"], ["☰", "Menu", "Connect"]].concat(backend.hasAccount ? [["B", "Esc", "Cancel"]] : [])
                     }

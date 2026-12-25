@@ -10,10 +10,12 @@ class Gamepad : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool inUse READ inUse NOTIFY inUseChanged) // last input came from a controller
+    Q_PROPERTY(bool oneHanded READ oneHanded CONSTANT) // the right half alone reaches everything
 public:
-    explicit Gamepad(QObject *parent = nullptr);
+    explicit Gamepad(bool oneHanded, QObject *parent = nullptr);
     ~Gamepad() override;
     bool inUse() const { return m_inUse; }
+    bool oneHanded() const { return m_oneHanded; }
     bool eventFilter(QObject *object, QEvent *event) override;
 
 signals:
@@ -24,14 +26,16 @@ private:
     void press(int key);
     void releaseKey(int key);
     void send(int key, bool down, bool repeat);
-    void axis(int positive, int negative, int value, int threshold);
+    void onAxis(int id, int value);
+    void axis(int id, int positive, int negative, int value, int threshold);
     void setInUse(bool inUse);
 
     struct Held { qint64 nextRepeat; };
     QHash<int, Held> m_held;
-    QHash<int, int> m_axisKey; // axis pair (by positive key) -> key currently held
+    QHash<int, int> m_axisKey; // SDL axis -> key currently held
     QElapsedTimer m_clock;
     QTimer m_timer;
+    const bool m_oneHanded;
     bool m_inUse = false;
     bool m_sending = false;
     bool m_ok = false;

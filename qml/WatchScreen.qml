@@ -130,7 +130,7 @@ FocusScope {
         }
         Hints {
             anchors { left: parent.left; leftMargin: 28; bottom: parent.bottom; bottomMargin: 18 }
-            entries: [["▲▼", "↑↓", "Channel"], ["◀", "←", "List"], ["Y", "G", "Guide"], ["L2", "Home", "Last channel"], ["X", "F", "Favourite"], ["☰", "O", "Options"]]
+            entries: [["▲▼", "↑↓", "Channel"], ["◀", "←", "List"], ["Y", "G", "Guide"], [gamepad.oneHanded ? "R2" : "L2", "Home", "Last channel"], ["X", "F", "Favourite"], ["☰", "O", "Options"]]
         }
     }
 

@@ -47,6 +47,10 @@ is empty, Zapper asks the server for its guide.
 | L2 | Home | Last channel | Top of the list; now in the guide |
 | Menu | S (menu), O (TV) | Options: audio, subtitles, picture | Settings |
 
+On a **Steam Frame** the right controller is enough on its own: its stick moves and changes channel, and
+R2 does what L2 does above. R1 steps through the groups and comes round to the first again. The left
+controller still works too.
+
 `/` searches, F11 toggles full screen, Ctrl+Q quits.
 
 ## Keeping the screen on
@@ -59,8 +63,8 @@ While a channel plays, Zapper holds off dimming and sleep in three ways:
    there, reset by gamescope's `GAMESCOPE_INPUT_COUNTER`. Only key events move that counter, not
    pointer motion.
 
-All three stop when playback stops. On a Steam Frame they also stop once the headset has been off for
-10 seconds, so it can sleep, and start again when it is back on. Settings > Keep Screen On turns them off and shows which are active.
+All three stop when playback stops. On a Steam Frame, playback stops once the headset has been off for
+10 seconds, so it goes quiet and can sleep. Put it back on and the channel returns, live. Settings > Keep Screen On turns them off and shows which are active.
 
 ## Build
 
