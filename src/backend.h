@@ -1,0 +1,97 @@
+#pragma once
+#include "channelmodel.h"
+#include <QNetworkAccessManager>
+#include <QSettings>
+#include <QTimer>
+#include <QVariantMap>
+#include <functional>
+
+class QNetworkReply;
+
+// Account, channel list, guide and preferences. Everything QML needs except the video itself.
+class Backend : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(ChannelModel *channels READ channels CONSTANT)
+    Q_PROPERTY(QVariantList categories READ categories NOTIFY categoriesChanged)
+    Q_PROPERTY(bool hasAccount READ hasAccount NOTIFY accountChanged)
+    Q_PROPERTY(QVariantMap account READ account NOTIFY accountChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(QString guideStatus READ guideStatus NOTIFY guideChanged)
+    Q_PROPERTY(int guideRevision READ guideRevision NOTIFY guideChanged)
+    Q_PROPERTY(bool keepAwake READ keepAwake WRITE setKeepAwake NOTIFY preferencesChanged)
+    Q_PROPERTY(bool resumeLast READ resumeLast WRITE setResumeLast NOTIFY preferencesChanged)
+    Q_PROPERTY(bool hardwareDecoding READ hardwareDecoding WRITE setHardwareDecoding NOTIFY preferencesChanged)
+    Q_PROPERTY(QString format READ format WRITE setFormat NOTIFY preferencesChanged)
+    Q_PROPERTY(QString version READ version CONSTANT)
+public:
+    explicit Backend(QObject *parent = nullptr);
+
+    ChannelModel *channels() { return &m_channels; }
+    QVariantList categories() const { return m_categories; }
+    bool hasAccount() const { return m_account.isValid(); }
+    QVariantMap account() const;
+    bool busy() const { return m_busy; }
+    QString error() const { return m_error; }
+    QString guideStatus() const { return m_guideStatus; }
+    int guideRevision() const { return m_guideRevision; }
+    QString version() const { return QStringLiteral(APP_VERSION); }
+
+    bool keepAwake() const { return m_settings.value("keepAwake", true).toBool(); }
+    void setKeepAwake(bool v) { set("keepAwake", v); }
+    bool resumeLast() const { return m_settings.value("resumeLast", true).toBool(); }
+    void setResumeLast(bool v) { set("resumeLast", v); }
+    bool hardwareDecoding() const { return m_settings.value("hardwareDecoding", true).toBool(); }
+    void setHardwareDecoding(bool v) { set("hardwareDecoding", v); }
+    QString format() const { return m_settings.value("format", "ts").toString(); }
+    void setFormat(const QString &v) { set("format", v); }
+
+    Q_INVOKABLE void login(const QString &server, const QString &user, const QString &password, const QString &epgUrl);
+    Q_INVOKABLE void logout();
+    Q_INVOKABLE void reload();
+    Q_INVOKABLE void setFilter(const QString &category, const QString &search) { m_channels.setFilter(category, search); }
+    Q_INVOKABLE void toggleFavourite(int id);
+    Q_INVOKABLE void markWatched(int id);
+    Q_INVOKABLE int lastChannel() const { return m_recent.value(0); }
+    Q_INVOKABLE int previousChannel() const { return m_recent.value(1); }
+    Q_INVOKABLE QVariantMap channel(int id) const;
+    Q_INVOKABLE QUrl streamUrl(int id, bool alternate) const;
+    Q_INVOKABLE QVariantList programmes(int id, double from, double to) const; // unix seconds
+
+signals:
+    void categoriesChanged();
+    void accountChanged();
+    void busyChanged();
+    void errorChanged();
+    void guideChanged();
+    void preferencesChanged();
+    void loggedIn();
+    void ready(); // channel list loaded
+
+private:
+    using Handler = std::function<void(const QByteArray &)>;
+    void get(const QUrl &url, Handler ok, std::function<void(const QString &)> fail);
+    void set(const char *key, const QVariant &value);
+    void setBusy(bool busy);
+    void setError(const QString &error);
+    void loadChannels();
+    void loadGuide();
+    void applyGuide(const QByteArray &data, bool fromCache);
+    void saveIds(const char *key, const QList<int> &ids);
+    QList<int> loadIds(const char *key) const;
+    QString guideCachePath() const;
+
+    QSettings m_settings;
+    QNetworkAccessManager m_net;
+    ChannelModel m_channels;
+    Account m_account;
+    QVariantList m_categories;
+    QSet<int> m_favourites;
+    QList<int> m_recent;
+    QTimer m_clock, m_guideTimer;
+    QString m_error, m_guideStatus;
+    int m_guideRevision = 0;
+    int m_session = 0; // bumped on login/logout so late replies are dropped
+    bool m_busy = false;
+};

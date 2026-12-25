@@ -1,0 +1,142 @@
+import QtQuick
+import Zapper
+
+FocusScope {
+    id: guide
+    property int currentId
+    property int tick
+    signal picked(int id)
+    signal leaveLeft
+
+    readonly property int span: 7200 // seconds shown across the grid
+    readonly property int nameWidth: 220
+    readonly property real gridWidth: width - nameWidth
+    property double from: 0
+    property double cursor: 0 // moment the selection sits on
+    readonly property double nowSecs: { tick; return Date.now() / 1000 }
+    readonly property int selectedId: { backend.channels.count; return backend.channels.idAt(rows.currentIndex) }
+    readonly property var selected: { backend.guideRevision; return backend.programmes(selectedId, cursor, cursor + 1)[0] }
+
+    function slot(t) { return Math.floor(t / 1800) * 1800 }
+    function open() {
+        cursor = Date.now() / 1000
+        from = slot(cursor)
+        rows.currentIndex = Math.max(0, backend.channels.rowOf(currentId))
+        rows.positionViewAtIndex(rows.currentIndex, ListView.Center)
+    }
+    function focusContent() { rows.forceActiveFocus() }
+    function moveTo(t) {
+        cursor = Math.max(Date.now() / 1000, t)
+        if (cursor >= from + span) from = slot(cursor) - span + 3600
+        else if (cursor < from) from = slot(cursor)
+    }
+
+    Column {
+        id: header
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: 140; spacing: 6
+        Label {
+            width: parent.width
+            text: guide.selected?.title ?? "No guide information"
+            color: Theme.text; font { pixelSize: 28; weight: Font.Medium }
+        }
+        Label {
+            text: Qt.formatDate(new Date(guide.cursor * 1000), "dddd d MMMM") + (guide.selected ? "  ·  " + Theme.span(guide.selected) : "")
+            color: Theme.primary; font.pixelSize: 18
+        }
+        Label {
+            width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2
+            text: guide.selected ? [guide.selected.subtitle, guide.selected.desc].filter(t => t).join(" – ") : backend.guideStatus
+            color: Theme.dim; font.pixelSize: 17
+        }
+    }
+    Repeater { // half-hour marks
+        model: 4
+        Label {
+            required property int index
+            x: guide.nameWidth + guide.gridWidth * index / 4 + 8; y: 136
+            text: Theme.clock(guide.from + index * 1800); color: Theme.dim; font.pixelSize: 16
+        }
+    }
+
+    ListView {
+        id: rows
+        focus: true
+        anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 164; bottom: parent.bottom }
+        clip: true; spacing: 6
+        model: backend.channels
+        boundsBehavior: Flickable.StopAtBounds
+        highlightMoveDuration: 80
+        preferredHighlightBegin: 130; preferredHighlightEnd: height - 130
+        highlightRangeMode: ListView.ApplyRange
+        delegate: Item {
+            id: row
+            required property int index
+            required property int channelId
+            required property int num
+            required property string name
+            required property string logo
+            readonly property bool current: ListView.isCurrentItem
+            width: ListView.view.width; height: 62
+            Rectangle {
+                width: guide.nameWidth - 4; height: parent.height; radius: 14
+                color: row.channelId === guide.currentId ? Theme.secondary : Theme.high
+                Logo { id: rowLogo; x: 8; anchors.verticalCenter: parent.verticalCenter; width: 44; height: 44; source: row.logo; number: row.num }
+                Label {
+                    anchors { left: rowLogo.right; leftMargin: 10; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                    text: row.num + "  " + row.name
+                    wrapMode: Text.WordWrap; maximumLineCount: 2
+                    color: Theme.text; font.pixelSize: 16
+                }
+            }
+            Item {
+                x: guide.nameWidth; width: guide.gridWidth; height: parent.height; clip: true
+                Repeater {
+                    model: { backend.guideRevision; return backend.programmes(row.channelId, guide.from, guide.from + guide.span) }
+                    Rectangle {
+                        required property var modelData
+                        readonly property double begin: Math.max(modelData.start, guide.from)
+                        readonly property double end: Math.min(modelData.stop, guide.from + guide.span)
+                        readonly property bool chosen: row.current && modelData.start <= guide.cursor && guide.cursor < modelData.stop
+                        readonly property bool airing: modelData.start <= guide.nowSecs && guide.nowSecs < modelData.stop
+                        x: (begin - guide.from) / guide.span * guide.gridWidth
+                        width: Math.max(2, (end - begin) / guide.span * guide.gridWidth - 4)
+                        height: parent.height; radius: 14
+                        color: chosen && rows.activeFocus ? Theme.primary : airing ? Theme.secondary : Theme.high
+                        Label {
+                            anchors { fill: parent; leftMargin: 10; rightMargin: 6 }
+                            visible: parent.width > 30
+                            verticalAlignment: Text.AlignVCenter
+                            text: (modelData.start < guide.from ? "◂ " : "") + modelData.title
+                            color: chosen && rows.activeFocus ? Theme.primaryInk : airing ? Theme.secondaryInk : Theme.dim; font.pixelSize: 17
+                        }
+                        TapHandler { onTapped: { rows.currentIndex = row.index; guide.cursor = Math.max(begin, guide.nowSecs); guide.picked(row.channelId) } }
+                    }
+                }
+            }
+        }
+        Keys.onPressed: e => {
+            e.accepted = true
+            const p = guide.selected
+            if (Theme.isOk(e)) { if (!e.isAutoRepeat && count) guide.picked(guide.selectedId) }
+            else if (e.key === Qt.Key_Right) guide.moveTo(p ? p.stop : guide.cursor + 1800)
+            else if (e.key === Qt.Key_Left) {
+                // Nothing earlier than now to show, so Left goes to the rail.
+                if ((p ? p.start : guide.cursor) <= guide.nowSecs) { if (!e.isAutoRepeat) guide.leaveLeft() }
+                else guide.moveTo(p ? p.start - 1 : guide.cursor - 1800)
+            }
+            else if (e.key === Qt.Key_BracketRight) guide.moveTo(guide.cursor + guide.span)
+            else if (e.key === Qt.Key_BracketLeft) guide.moveTo(guide.cursor - guide.span)
+            else if (e.key === Qt.Key_PageDown) currentIndex = Math.min(count - 1, currentIndex + 7)
+            else if (e.key === Qt.Key_PageUp) currentIndex = Math.max(0, currentIndex - 7)
+            else if (e.key === Qt.Key_Home) { guide.cursor = guide.nowSecs; guide.from = guide.slot(guide.cursor) }
+            else if (e.key === Qt.Key_F) { if (!e.isAutoRepeat) backend.toggleFavourite(guide.selectedId) }
+            else e.accepted = false
+        }
+    }
+    Rectangle { // the present moment
+        visible: guide.nowSecs >= guide.from && guide.nowSecs < guide.from + guide.span
+        x: guide.nameWidth + (guide.nowSecs - guide.from) / guide.span * guide.gridWidth
+        y: rows.y; width: 2; height: rows.height; color: Theme.primary; opacity: 0.55
+    }
+}

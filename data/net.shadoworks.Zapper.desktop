@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Zapper
+GenericName=Live TV
+Comment=Watch IPTV channels with a controller
+Exec=zapper
+Icon=net.shadoworks.Zapper
+Categories=AudioVideo;Video;TV;Player;
+Keywords=iptv;tv;xtream;epg;
+Terminal=false
+StartupNotify=true

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>net.shadoworks.Zapper</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Zapper</name>
+  <summary>Watch live IPTV with a controller</summary>
+  <developer id="net.shadoworks"><name>Shadoworks</name></developer>
+  <description>
+    <p>Zapper plays live channels from any Xtream Codes compatible server. It is built for handhelds and the couch: everything works from a controller, and the screen stays on while TV is playing.</p>
+  </description>
+  <launchable type="desktop-id">net.shadoworks.Zapper.desktop</launchable>
+  <categories><category>AudioVideo</category><category>TV</category></categories>
+  <supports><control>gamepad</control><control>keyboard</control><control>touch</control></supports>
+  <content_rating type="oars-1.1"/>
+  <url type="homepage">https://github.com/mkreafle/zapper</url>
+  <url type="bugtracker">https://github.com/mkreafle/zapper/issues</url>
+  <releases>
+    <release version="1.0.0" date="2026-12-25">
+      <description><p>First release.</p></description>
+    </release>
+  </releases>
+</component>

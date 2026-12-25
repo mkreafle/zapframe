@@ -1,0 +1,82 @@
+# Zapper
+
+A live TV (IPTV) client for Steam Deck, Steam Frame and any Linux desktop, packaged as a Flatpak.
+It signs in to Xtream Codes servers, including Dispatcharr, and everything works from a controller.
+The screen stays on while you watch, including in SteamOS Game Mode.
+
+![Channel list](docs/images/channels.png)
+
+| Guide | Options |
+|---|---|
+| ![Guide](docs/images/guide.png) | ![Options](docs/images/options.png) |
+
+Zapper is only a player. It comes with no channels: you need a server and a login of your own.
+
+## Install
+
+Download the file for your device from the [latest release](https://github.com/mkreafle/zapper/releases/latest):
+
+| Device | File |
+|---|---|
+| Steam Deck, PCs | `zapper-x86_64.flatpak` |
+| Steam Frame, other 64-bit ARM | `zapper-aarch64.flatpak` |
+
+Then, in a terminal in the download folder (Desktop Mode on SteamOS):
+
+    flatpak install --user ./zapper-x86_64.flatpak
+
+The first install also downloads the KDE runtime from Flathub if you don't have it. To update, install
+the newer file the same way; your login and favourites are kept.
+
+**Game Mode:** in Desktop Mode, right-click Zapper in the application menu and choose **Add to Steam**.
+Artwork for the library entry is in [art/](art/).
+
+**First start:** enter the server address, username and password. The guide address is optional; when it
+is empty, Zapper asks the server for its guide.
+
+## Controls
+
+| Controller | Keyboard | Watching TV | In the menu |
+|---|---|---|---|
+| D-pad / left stick | Arrows | Up/down change channel, left opens the list, right opens options | Move |
+| A | Enter | Show or hide channel info, retry a failed channel | Select |
+| B | Esc | Open the channel list | Back to TV |
+| X | F | Favourite | Favourite |
+| Y | G | Guide | Guide |
+| L1 / R1 | [ / ] | Change channel | Previous / next group; two hours in the guide |
+| L2 | Home | Last channel | Top of the list; now in the guide |
+| Menu | S (menu), O (TV) | Options: audio, subtitles, picture | Settings |
+
+`/` searches, F11 toggles full screen, Ctrl+Q quits.
+
+## Keeping the screen on
+
+While a channel plays, Zapper holds off dimming and sleep in three ways:
+
+1. `org.freedesktop.ScreenSaver`, or the Inhibit portal, for desktops.
+2. A logind idle inhibitor.
+3. In SteamOS Game Mode, a tap of the unused F24 key every 20 seconds. Steam runs its own idle timer
+   there, reset by gamescope's `GAMESCOPE_INPUT_COUNTER`. Only key events move that counter, not
+   pointer motion.
+
+All three stop when playback stops. On a Steam Frame they also stop once the headset has been off for
+10 seconds, so it can sleep, and start again when it is back on. Settings > Keep Screen On turns them off and shows which are active.
+
+## Build
+
+    ./build.sh            # this machine's architecture
+    ./build.sh aarch64    # needs qemu-user-static on an x86 machine; slow
+
+Needs `org.flatpak.Builder` from Flathub. The bundle lands in `dist/`. See
+[docs/development.md](docs/development.md) for the code layout and testing, and
+[docs/troubleshooting.md](docs/troubleshooting.md) if something doesn't work.
+
+## Notes
+
+- Your login is stored unencrypted in the app's sandbox folder, readable only by your user.
+- Live channels only: no M3U playlists, films, series or catch-up yet.
+
+## Licence
+
+GPL-3.0-or-later. Uses mpv, libplacebo, libass, SDL and Qt. The font is Google Sans Flex (OFL) and the
+icons are Material Symbols (Apache 2.0); see `licenses/`. The look follows Azahar VR's menu.

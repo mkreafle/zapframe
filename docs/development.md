@@ -1,0 +1,39 @@
+# Development
+
+Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
+
+## Layout
+
+| Path | What it does |
+|---|---|
+| `src/backend` | Account, channels, guide, favourites and preferences, exposed to QML |
+| `src/xtream`, `src/epg` | Xtream Codes API and XMLTV parsing |
+| `src/player` | mpv, reconnecting, stall detection |
+| `src/keepawake` | Holds off dimming and sleep |
+| `src/headset` | Notices when a Steam Frame is taken off |
+| `src/gamepad` | Turns controller input into key events |
+| `qml/` | The interface; colours and sizes are in `Theme.qml` |
+| `tests/` | Unit tests, also run by the Flatpak build |
+| `art/` | Steam library artwork and the script that draws it |
+
+## Things worth knowing
+
+- **Dimming in Game Mode.** Steam ignores the usual inhibitors there. It watches gamescope's
+  `GAMESCOPE_INPUT_COUNTER` root window property, which only key events raise. Zapper taps F24 through
+  XTEST, which is why the Flatpak asks for full X11 access.
+- **Controllers in Game Mode.** SDL hides Steam's virtual controller unless
+  `SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1`. Zapper sets it.
+- **Reconnecting.** A dropped or stalled channel is retried up to 8 times. After the second retry it
+  alternates between MPEG-TS and HLS.
+- **Headset sensor.** Only read on ARM SteamOS. If it can't be read, the headset counts as worn.
+- **ARM builds under qemu.** CMake's `file(GLOB)` can come back empty for Qt6Gui. `CMakeLists.txt` has a
+  guard for it.
+- **QML names.** Don't call a property `onSomething`: QML takes it for a signal handler.
+
+## Testing and debugging
+
+| Variable | Value |
+|---|---|
+| `ZAPPER_TEST_PAD` | A file of SDL button names, one per line, with `wait <ms>` for pauses |
+| `ZAPPER_DEBUG` | Any value: print mpv's verbose log. It can contain stream addresses, which include your login |
+| `ZAPPER_TEST_SENSOR` | A file holding a proximity reading, used in place of the headset's sensor |

@@ -1,0 +1,110 @@
+import QtQuick
+import Zapper
+
+FocusScope {
+    id: settings
+    property string streamInfo
+    signal leaveLeft
+    signal editAccount
+    signal signedOut
+
+    // kind: switch, choice, action or danger
+    readonly property var items: [
+        { key: "awake", kind: "switch", name: "Keep Screen On", on: backend.keepAwake, note: "Stops dimming and sleep while TV plays.\n" + (headset.worn ? keepAwake.status : "The headset is off, so it may sleep.") },
+        { key: "resume", kind: "switch", name: "Start with Last Channel", on: backend.resumeLast, note: "Goes straight to TV when the app opens." },
+        { key: "hw", kind: "switch", name: "Hardware Decoding", on: backend.hardwareDecoding, note: "Saves battery. Turn off if the picture is garbled." + (streamInfo ? "\nNow playing: " + streamInfo : "") },
+        { key: "format", kind: "choice", name: "Stream Format", options: ["MPEG-TS", "HLS"], at: backend.format === "ts" ? 0 : 1, note: "MPEG-TS starts faster. The other one is tried automatically if a channel keeps failing. Applies from the next channel change." },
+        { key: "refresh", kind: "action", name: backend.busy ? "Refreshing…" : "Refresh Channels and Guide", note: backend.error || backend.guideStatus },
+        { key: "account", kind: "action", name: "Change Server or Login", note: backend.account.user + " on " + backend.account.server },
+        { key: "signout", kind: "action", name: "Sign Out", note: "Removes the saved login from this device." },
+        { key: "quit", kind: "danger", name: "Quit Zapper", note: "Version " + backend.version }]
+
+    function activate(key) {
+        if (key === "awake") backend.keepAwake = !backend.keepAwake
+        else if (key === "resume") backend.resumeLast = !backend.resumeLast
+        else if (key === "hw") backend.hardwareDecoding = !backend.hardwareDecoding
+        else if (key === "format") backend.format = backend.format === "ts" ? "m3u8" : "ts"
+        else if (key === "refresh") { if (!backend.busy) backend.reload() }
+        else if (key === "account") editAccount()
+        else if (key === "signout") { signedOut(); backend.logout() }
+        else Qt.quit()
+    }
+    function open() { list.currentIndex = 0 }
+    function focusContent() { list.forceActiveFocus() }
+
+    ListView {
+        id: list
+        focus: true
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: note.top; bottomMargin: 12 }
+        spacing: 6; clip: true
+        model: settings.items.length // rows stay put when a value changes
+        boundsBehavior: Flickable.StopAtBounds
+        highlightMoveDuration: 80
+        delegate: Rectangle {
+            required property int index
+            readonly property var entry: settings.items[index]
+            width: ListView.view.width; height: 64; radius: 32
+            color: entry.kind === "danger" ? Theme.errorContainer : entry.kind === "action" ? Theme.secondary : "transparent"
+            border { width: ListView.isCurrentItem && list.activeFocus ? 3 : 0; color: Theme.primary }
+            Label {
+                anchors { left: parent.left; leftMargin: 26; verticalCenter: parent.verticalCenter }
+                text: entry.name; font { pixelSize: 21; weight: Font.Medium }
+                color: entry.kind === "danger" ? Theme.errorInk : entry.kind === "action" ? Theme.secondaryInk : Theme.text
+            }
+            Rectangle { // switch
+                visible: entry.kind === "switch"
+                anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
+                width: 65; height: 40; radius: 20
+                color: entry.on ? Theme.primary : Theme.highest
+                border { width: entry.on ? 0 : 2; color: Theme.outline }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: entry.on ? parent.width - width - 5 : 10
+                    Behavior on x { NumberAnimation { duration: 120 } }
+                    width: entry.on ? 30 : 20; height: width; radius: width / 2
+                    color: entry.on ? Theme.primaryInk : Theme.outline
+                    Icon { anchors.centerIn: parent; visible: entry.on ?? false; name: "check"; size: 20; color: Theme.primary }
+                }
+            }
+            Row { // segmented buttons
+                visible: entry.kind === "choice"
+                anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
+                spacing: -1
+                Repeater {
+                    model: entry.options ?? []
+                    Rectangle {
+                        required property string modelData
+                        required property int index
+                        readonly property bool on: entry.at === index
+                        width: 150; height: 46
+                        topLeftRadius: index ? 0 : 23; bottomLeftRadius: topLeftRadius
+                        topRightRadius: index === entry.options.length - 1 ? 23 : 0; bottomRightRadius: topRightRadius
+                        color: on ? Theme.secondary : "transparent"
+                        border { width: 1; color: Theme.outline }
+                        Row {
+                            anchors.centerIn: parent; spacing: 8
+                            Icon { visible: on; name: "check"; size: 20; color: Theme.secondaryInk; anchors.verticalCenter: parent.verticalCenter }
+                            Label { text: modelData; font.weight: Font.Medium; color: on ? Theme.secondaryInk : Theme.text }
+                        }
+                    }
+                }
+            }
+            TapHandler { onTapped: { list.currentIndex = index; list.forceActiveFocus(); settings.activate(entry.key) } }
+        }
+        Keys.onPressed: e => {
+            const item = settings.items[currentIndex]
+            e.accepted = true
+            if (Theme.isOk(e)) { if (!e.isAutoRepeat) settings.activate(item.key) }
+            else if (e.key === Qt.Key_Left && !(item.kind === "choice" && item.at > 0)) { if (!e.isAutoRepeat) settings.leaveLeft() }
+            else if (e.key === Qt.Key_Left || (e.key === Qt.Key_Right && item.kind === "choice" && item.at === 0)) settings.activate(item.key)
+            else e.accepted = false
+        }
+    }
+    Label {
+        id: note
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 26 }
+        height: 72; wrapMode: Text.WordWrap; maximumLineCount: 3
+        text: settings.items[list.currentIndex]?.note ?? ""
+        color: Theme.dim; font.pixelSize: 17; lineHeight: 1.15
+    }
+}

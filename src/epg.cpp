@@ -1,0 +1,110 @@
+#include "epg.h"
+
+#include <QDateTime>
+#include <QTimeZone>
+#include <QXmlStreamReader>
+#include <algorithm>
+#include <zlib.h>
+
+namespace Epg {
+
+qint64 parseTime(QStringView text)
+{
+    text = text.trimmed();
+    qsizetype digits = 0;
+    while (digits < text.size() && text[digits].isDigit())
+        ++digits;
+    if (digits < 12)
+        return 0;
+    const QString stamp = text.left(qMin<qsizetype>(digits, 14)).toString().leftJustified(14, u'0');
+    const QDate date(QStringView(stamp).mid(0, 4).toInt(), QStringView(stamp).mid(4, 2).toInt(),
+                     QStringView(stamp).mid(6, 2).toInt());
+    const QTime time(QStringView(stamp).mid(8, 2).toInt(), QStringView(stamp).mid(10, 2).toInt(),
+                     QStringView(stamp).mid(12, 2).toInt());
+    if (!date.isValid() || !time.isValid())
+        return 0;
+    qint64 secs = QDateTime(date, time, QTimeZone::UTC).toSecsSinceEpoch();
+    const QStringView zone = text.mid(digits).trimmed();
+    if (zone.size() >= 5 && (zone[0] == u'+' || zone[0] == u'-')) {
+        const int offset = zone.mid(1, 2).toInt() * 3600 + zone.mid(3, 2).toInt() * 60;
+        secs += zone[0] == u'+' ? -offset : offset;
+    }
+    return secs;
+}
+
+QByteArray gunzip(const QByteArray &data)
+{
+    if (data.size() < 2 || uchar(data[0]) != 0x1f || uchar(data[1]) != 0x8b)
+        return data;
+    constexpr qsizetype limit = 512 * 1024 * 1024; // guards against decompression bombs
+    z_stream z{};
+    if (inflateInit2(&z, 15 + 16) != Z_OK)
+        return {};
+    z.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(data.constData()));
+    z.avail_in = uInt(data.size());
+    QByteArray out, chunk(256 * 1024, Qt::Uninitialized);
+    int rc = Z_OK;
+    while (rc == Z_OK && out.size() < limit) {
+        z.next_out = reinterpret_cast<Bytef *>(chunk.data());
+        z.avail_out = uInt(chunk.size());
+        rc = inflate(&z, Z_NO_FLUSH);
+        out.append(chunk.constData(), chunk.size() - z.avail_out);
+    }
+    inflateEnd(&z);
+    return out;
+}
+
+Guide parse(const QByteArray &xml, QString *error)
+{
+    Guide guide;
+    QXmlStreamReader r(xml);
+    while (!r.atEnd()) {
+        if (r.readNext() != QXmlStreamReader::StartElement || r.name() != u"programme")
+            continue;
+        Programme p;
+        const QString channel = r.attributes().value(u"channel").toString();
+        p.start = parseTime(r.attributes().value(u"start"));
+        p.stop = parseTime(r.attributes().value(u"stop"));
+        while (r.readNextStartElement()) {
+            // Several languages may be present; the first one wins.
+            if (r.name() == u"title" && p.title.isEmpty())
+                p.title = r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
+            else if (r.name() == u"sub-title" && p.subtitle.isEmpty())
+                p.subtitle = r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
+            else if (r.name() == u"desc" && p.desc.isEmpty())
+                p.desc = r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
+            else
+                r.skipCurrentElement();
+        }
+        if (!r.hasError() && !channel.isEmpty() && p.start > 0)
+            guide[channel].append(std::move(p));
+    }
+    if (r.hasError() && error)
+        *error = r.errorString();
+
+    for (auto &list : guide) {
+        std::stable_sort(list.begin(), list.end(),
+                         [](const Programme &a, const Programme &b) { return a.start < b.start; });
+        // A missing or overlapping stop time ends where the next programme begins.
+        for (qsizetype i = 0; i < list.size(); ++i) {
+            const qint64 next = i + 1 < list.size() ? list[i + 1].start : 0;
+            if (list[i].stop <= list[i].start)
+                list[i].stop = next > list[i].start ? next : list[i].start + 1800;
+            if (next > list[i].start && list[i].stop > next)
+                list[i].stop = next;
+        }
+    }
+    return guide;
+}
+
+int indexAt(const QList<Programme> &list, qint64 time)
+{
+    auto it = std::upper_bound(list.begin(), list.end(), time,
+                               [](qint64 t, const Programme &p) { return t < p.start; });
+    if (it == list.begin())
+        return -1;
+    --it;
+    return time < it->stop ? int(it - list.begin()) : -1;
+}
+
+}

@@ -1,0 +1,60 @@
+cmake_minimum_required(VERSION 3.22)
+project(zapper VERSION 1.0.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(APP_ID net.shadoworks.Zapper)
+include(GNUInstallDirs)
+
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Qml Quick OpenGL Network DBus Concurrent Test)
+# Under qemu-user, file(GLOB) in Qt6GuiTargets.cmake can come back empty, which leaves Qt6::Gui
+# without a library. Load the per-configuration files by name when that happens.
+get_target_property(gui_configs Qt6::Gui IMPORTED_CONFIGURATIONS)
+if(NOT "RELWITHDEBINFO" IN_LIST gui_configs AND EXISTS "${Qt6Gui_DIR}/Qt6GuiTargets-relwithdebinfo.cmake")
+    message(STATUS "Qt6::Gui has no library location; loading it directly")
+    get_filename_component(_IMPORT_PREFIX "${Qt6Gui_DIR}/../../../.." ABSOLUTE)
+    include("${Qt6Gui_DIR}/Qt6GuiTargets-relwithdebinfo.cmake")
+endif()
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
+pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
+pkg_check_modules(XTST REQUIRED IMPORTED_TARGET x11 xtst)
+pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
+qt_standard_project_setup(REQUIRES 6.6)
+
+qt_add_library(zappercore STATIC
+    src/epg.cpp src/epg.h src/xtream.cpp src/xtream.h)
+target_link_libraries(zappercore PUBLIC Qt6::Core Qt6::Network PRIVATE PkgConfig::ZLIB)
+target_include_directories(zappercore PUBLIC src)
+
+qt_add_executable(zapper
+    src/main.cpp
+    src/backend.cpp src/backend.h
+    src/channelmodel.cpp src/channelmodel.h
+    src/player.cpp src/player.h
+    src/keepawake.cpp src/keepawake.h
+    src/gamepad.cpp src/gamepad.h
+    src/headset.cpp src/headset.h)
+target_compile_definitions(zapper PRIVATE APP_ID="${APP_ID}" APP_VERSION="${PROJECT_VERSION}")
+set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+qt_add_qml_module(zapper URI Zapper VERSION 1.0 QML_FILES
+    qml/Theme.qml
+    qml/Main.qml qml/LoginScreen.qml qml/BrowseScreen.qml qml/GuideScreen.qml
+    qml/SettingsScreen.qml qml/WatchScreen.qml qml/Keyboard.qml qml/Field.qml
+    qml/PushButton.qml qml/Hints.qml qml/Logo.qml qml/Icon.qml qml/Label.qml
+    qml/Rail.qml qml/Chip.qml
+    RESOURCES assets/GoogleSansFlex.ttf)
+target_link_libraries(zapper PRIVATE zappercore Qt6::Gui Qt6::Qml Qt6::Quick Qt6::OpenGL
+    Qt6::DBus Qt6::Concurrent PkgConfig::MPV PkgConfig::SDL3 PkgConfig::XTST)
+
+enable_testing()
+qt_add_executable(test_core tests/test_core.cpp)
+target_link_libraries(test_core PRIVATE zappercore Qt6::Test)
+add_test(NAME core COMMAND test_core)
+
+install(TARGETS zapper)
+install(FILES data/${APP_ID}.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES data/${APP_ID}.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+install(FILES data/${APP_ID}.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES licenses/GoogleSansFlex-OFL.txt licenses/MaterialSymbols-LICENSE.txt
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/${APP_ID})
