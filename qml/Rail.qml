@@ -1,13 +1,15 @@
 import QtQuick
 import Zapper
 
-// Navigation rail. Up and Down switch page, Right goes into it.
+// Navigation rail. Up and Down switch page, Right goes into it. Quit only acts when it is pressed.
 FocusScope {
     id: rail
     property string page
     property bool canWatch
     signal chosen(string page)
     signal entered
+    property bool atQuit: false
+    onActiveFocusChanged: atQuit = false
     readonly property var pages: [
         { id: "browse", name: "Channels", icon: "live_tv" },
         { id: "guide", name: "Guide", icon: "calendar_view_day" },
@@ -17,7 +19,15 @@ FocusScope {
     Keys.onPressed: e => {
         const at = pages.findIndex(p => p.id === page)
         e.accepted = true
-        if (e.key === Qt.Key_Down && at < pages.length - 1) rail.chosen(pages[at + 1].id)
+        if (atQuit) {
+            if (Theme.isOk(e)) { if (!e.isAutoRepeat) Qt.quit() }
+            else if (e.key === Qt.Key_Up) atQuit = false
+            else if (e.key === Qt.Key_Right) rail.entered()
+            else if (e.key === Qt.Key_Escape && canWatch) rail.chosen("watch")
+            else e.accepted = e.key === Qt.Key_Down || e.key === Qt.Key_Left
+        }
+        else if ((e.key === Qt.Key_Down && at === pages.length - 1) || (e.key === Qt.Key_Up && at === 0)) { if (!e.isAutoRepeat) atQuit = true }
+        else if (e.key === Qt.Key_Down) rail.chosen(pages[at + 1].id)
         else if (e.key === Qt.Key_Up && at > 0) rail.chosen(pages[at - 1].id)
         else if (e.key === Qt.Key_Right || Theme.isOk(e)) rail.entered()
         else if (e.key === Qt.Key_Escape && canWatch) rail.chosen("watch")
@@ -46,10 +56,11 @@ FocusScope {
             model: rail.pages
             Entry {
                 required property var modelData
-                name: modelData.name; icon: modelData.icon; selected: rail.page === modelData.id
+                name: modelData.name; icon: modelData.icon; selected: rail.page === modelData.id && !rail.atQuit
                 onTapped: { rail.chosen(modelData.id); rail.entered() }
             }
         }
+        Entry { name: "Quit"; icon: "power"; selected: rail.atQuit; onTapped: Qt.quit() }
     }
     Entry {
         anchors { bottom: parent.bottom; bottomMargin: 12 }

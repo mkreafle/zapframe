@@ -42,7 +42,7 @@ qt_add_qml_module(zapper URI Zapper VERSION 1.0 QML_FILES
     qml/Main.qml qml/LoginScreen.qml qml/BrowseScreen.qml qml/GuideScreen.qml
     qml/SettingsScreen.qml qml/WatchScreen.qml qml/Keyboard.qml qml/Field.qml
     qml/PushButton.qml qml/Hints.qml qml/Logo.qml qml/Icon.qml qml/Label.qml
-    qml/Rail.qml qml/Chip.qml
+    qml/Rail.qml qml/Saver.qml qml/Chip.qml
     RESOURCES assets/GoogleSansFlex.ttf)
 target_link_libraries(zapper PRIVATE zappercore Qt6::Gui Qt6::Qml Qt6::Quick Qt6::OpenGL
     Qt6::DBus Qt6::Concurrent PkgConfig::MPV PkgConfig::SDL3 PkgConfig::XTST)

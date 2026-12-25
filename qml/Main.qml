@@ -51,6 +51,28 @@ Window {
     Shortcut { sequences: ["F11"]; onActivated: root.visibility = root.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
 
     Timer { id: zapTimer; onTriggered: { player.play(backend.streamUrl(root.currentId, false), backend.streamUrl(root.currentId, true)); backend.markWatched(root.currentId) } }
+    // Burn-in protection. Without a moving picture the screen saver takes over; with one, a menu that
+    // was left open gives way to it.
+    readonly property bool moving: player.state === Player.Playing
+    readonly property bool overlaid: page !== "watch" || watch.options
+    property bool resting: false
+    onMovingChanged: if (moving) resting = false
+    Timer {
+        id: idle
+        interval: root.moving ? 300000 : root.page === "watch" ? 60000 : 180000
+        running: !root.resting && (!root.moving || (root.overlaid && root.page !== "login"))
+        onTriggered: {
+            if (!root.moving) root.resting = true
+            else if (root.page === "watch") watch.options = false
+            else root.show("watch")
+        }
+    }
+    Binding { target: gamepad; property: "swallow"; value: root.resting }
+    Connections {
+        target: gamepad
+        function onActivity() { root.resting = false; if (idle.running) idle.restart() }
+    }
+
     Timer { interval: 15000; running: true; repeat: true; onTriggered: root.tick++ }
     Binding { target: keepAwake; property: "active"; value: backend.keepAwake && player.wanted && headset.worn }
 
@@ -171,7 +193,8 @@ Window {
                     Hints {
                         anchors { left: parent.left; leftMargin: 26; bottom: parent.bottom; bottomMargin: 18 }
                         readonly property var tv: root.currentId ? [["B", "Esc", "Back to TV"]] : []
-                        entries: root.page === "browse" ? [["A", "Enter", "Watch"], ["X", "F", "Favourite"], ["Y", "G", "Guide"], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group"], ["☰", "S", "Settings"]].concat(tv)
+                        entries: rail.atQuit ? [["A", "Enter", "Quit"]].concat(tv)
+                               : root.page === "browse" ? [["A", "Enter", "Watch"], ["X", "F", "Favourite"], ["Y", "G", "Guide"], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group"], ["☰", "S", "Settings"]].concat(tv)
                                : root.page === "guide" ? [["A", "Enter", "Watch channel"], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "2 hours"], [gamepad.oneHanded ? "R2" : "L2", "Home", "Now"], ["X", "F", "Favourite"]].concat(tv)
                                : root.page === "settings" ? [["A", "Enter", "Change"]].concat(tv)
                                : [["A", "Enter", gamepad.inUse ? "Edit" : "Next"], ["☰", "Menu", "Connect"]].concat(backend.hasAccount ? [["B", "Esc", "Cancel"]] : [])
@@ -184,6 +207,11 @@ Window {
                 }
             }
             Keyboard { id: keyboard }
+        }
+        Saver {
+            anchors.fill: parent
+            active: root.resting; tick: root.tick
+            message: player.state === Player.Failed ? "Channel " + (root.current?.num ?? "") + " isn't responding" : ""
         }
     }
 }

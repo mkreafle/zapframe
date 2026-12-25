@@ -17,7 +17,7 @@
   <url type="bugtracker">https://github.com/mkreafle/zapper/issues</url>
   <releases>
     <release version="1.0.1" date="2026-12-25">
-      <description><p>On Steam Frame, the right controller alone now reaches everything, and the channel stops while the headset is off and returns when it is back on.</p></description>
+      <description><p>On Steam Frame, the right controller alone now reaches everything, and the channel stops while the headset is off and returns when it is back on. A screen saver protects against burn-in when no picture is moving.</p></description>
     </release>
     <release version="1.0.0" date="2026-12-25">
       <description><p>First release.</p></description>

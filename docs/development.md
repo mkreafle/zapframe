@@ -25,7 +25,9 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
   `SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1`. Zapper sets it.
 - **Reconnecting.** A dropped or stalled channel is retried up to 8 times. After the second retry it
   alternates between MPEG-TS and HLS.
-- **Headset sensor.** Only read on ARM SteamOS. If it can't be read, the headset counts as worn. While it is off, `Player.away`
+- **Headset sensor.** Only read on ARM SteamOS. It reads 0.7 to 1.4 off the face and 5.6 to 73 on
+  it; `in_proximity_nearlevel` is on another scale. If it can't be read, or hasn't seen anyone since the
+  start, the headset counts as worn. So does any button press. While it is off, `Player.away`
   drops the stream but remembers the channel.
 - **ARM builds under qemu.** CMake's `file(GLOB)` can come back empty for Qt6Gui. `CMakeLists.txt` has a
   guard for it.

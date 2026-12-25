@@ -50,20 +50,19 @@ Headset::Headset(QObject *parent) : QObject(parent), m_sensor(findSensor())
 {
     if (m_sensor.isEmpty())
         return;
-    m_nearLevel = readFile(m_sensor + "/in_proximity_nearlevel").toDouble();
-    if (m_nearLevel <= 0)
+    if (readFile(m_sensor + "/in_proximity_raw").isEmpty())
         return;
-    qInfo() << "Watching the headset's proximity sensor, near from" << m_nearLevel;
+    qInfo() << "Watching the headset's proximity sensor";
     m_clock.start();
     connect(&m_read, &QFutureWatcher<bool>::finished, this, [this] { apply(m_read.result()); });
     // A reading can take 50 ms, so it happens off the main thread.
     m_timer.callOnTimeout(this, [this] {
         if (m_read.isRunning())
             return;
-        m_read.setFuture(QtConcurrent::run([path = m_sensor + "/in_proximity_raw", level = m_nearLevel] {
+        m_read.setFuture(QtConcurrent::run([path = m_sensor + "/in_proximity_raw"] {
             bool ok = false;
             const double raw = readFile(path).toDouble(&ok);
-            return !ok || raw >= level; // unreadable counts as worn: better awake than asleep mid-show
+            return !ok || raw >= WornFilter::kNear; // unreadable counts as worn: better awake than asleep mid-show
         }));
     });
     m_timer.start(1000);
@@ -71,7 +70,19 @@ Headset::Headset(QObject *parent) : QObject(parent), m_sensor(findSensor())
 
 void Headset::apply(bool near)
 {
-    const bool worn = m_filter.update(near, m_clock.elapsed());
+    setWorn(m_filter.update(near, m_clock.elapsed()));
+}
+
+void Headset::noteInput()
+{
+    if (!m_clock.isValid())
+        return;
+    m_filter.touch(m_clock.elapsed());
+    setWorn(true);
+}
+
+void Headset::setWorn(bool worn)
+{
     if (worn != m_worn) {
         m_worn = worn;
         qInfo() << (worn ? "Headset on: keeping it awake" : "Headset off: it may sleep");

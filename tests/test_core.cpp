@@ -73,6 +73,12 @@ private slots:
         QVERIFY(f.update(false, 80499));
         QVERIFY(!f.update(false, 80500)); // 10 s off
         QVERIFY(f.update(true, 90000));  // holds again at once
+        QVERIFY(!f.update(false, 100000));
+        f.touch(101000); // a button press counts as being there
+        QVERIFY(f.update(false, 110999));
+        QVERIFY(!f.update(false, 111000));
+        WornFilter blind; // never saw anyone: not to be trusted
+        QVERIFY(blind.update(false, 999999));
     }
     void logins()
     {

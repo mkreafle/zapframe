@@ -73,12 +73,26 @@ Gamepad::~Gamepad()
         SDL_Quit();
 }
 
-bool Gamepad::eventFilter(QObject *, QEvent *event)
+bool Gamepad::eventFilter(QObject *object, QEvent *event)
 {
-    if (!m_sending && event->type() == QEvent::KeyPress
-        && static_cast<QKeyEvent *>(event)->nativeScanCode() != 202) // the wake lock's own F24
-        setInUse(false);
-    return false;
+    switch (event->type()) {
+    case QEvent::KeyPress:
+        if (static_cast<QKeyEvent *>(event)->nativeScanCode() == 202) // the wake lock's own F24
+            return false;
+        if (!m_sending)
+            setInUse(false);
+        break;
+    case QEvent::MouseButtonPress:
+    case QEvent::TouchBegin:
+        break;
+    default:
+        return false;
+    }
+    if (!object->isWindowType())
+        return false;
+    const bool eat = m_swallow;
+    emit activity();
+    return eat;
 }
 
 void Gamepad::setInUse(bool inUse)

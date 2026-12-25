@@ -10,6 +10,7 @@ class Gamepad : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool inUse READ inUse NOTIFY inUseChanged) // last input came from a controller
+    Q_PROPERTY(bool swallow MEMBER m_swallow NOTIFY swallowChanged) // the next press only wakes the screen
     Q_PROPERTY(bool oneHanded READ oneHanded CONSTANT) // the right half alone reaches everything
 public:
     explicit Gamepad(bool oneHanded, QObject *parent = nullptr);
@@ -20,6 +21,8 @@ public:
 
 signals:
     void inUseChanged();
+    void swallowChanged();
+    void activity(); // any input: controller, keyboard, mouse or touch
 
 private:
     void poll();
@@ -38,6 +41,7 @@ private:
     const bool m_oneHanded;
     bool m_inUse = false;
     bool m_sending = false;
+    bool m_swallow = false;
     bool m_ok = false;
     unsigned m_virtualId = 0; // test-only controller, see ZAPPER_TEST_PAD
 };

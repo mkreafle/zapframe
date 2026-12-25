@@ -8,7 +8,7 @@ FocusScope {
     signal editAccount
     signal signedOut
 
-    // kind: switch, choice, action or danger
+    // kind: switch, choice or action
     readonly property var items: [
         { key: "awake", kind: "switch", name: "Keep Screen On", on: backend.keepAwake, note: "Stops dimming and sleep while TV plays.\n" + (headset.worn ? keepAwake.status : "The headset is off, so it may sleep.") },
         { key: "resume", kind: "switch", name: "Start with Last Channel", on: backend.resumeLast, note: "Goes straight to TV when the app opens." },
@@ -16,8 +16,7 @@ FocusScope {
         { key: "format", kind: "choice", name: "Stream Format", options: ["MPEG-TS", "HLS"], at: backend.format === "ts" ? 0 : 1, note: "MPEG-TS starts faster. The other one is tried automatically if a channel keeps failing. Applies from the next channel change." },
         { key: "refresh", kind: "action", name: backend.busy ? "Refreshing…" : "Refresh Channels and Guide", note: backend.error || backend.guideStatus },
         { key: "account", kind: "action", name: "Change Server or Login", note: backend.account.user + " on " + backend.account.server },
-        { key: "signout", kind: "action", name: "Sign Out", note: "Removes the saved login from this device." },
-        { key: "quit", kind: "danger", name: "Quit Zapper", note: "Version " + backend.version }]
+        { key: "signout", kind: "action", name: "Sign Out", note: "Removes the saved login from this device.\nVersion " + backend.version }]
 
     function activate(key) {
         if (key === "awake") backend.keepAwake = !backend.keepAwake
@@ -26,8 +25,7 @@ FocusScope {
         else if (key === "format") backend.format = backend.format === "ts" ? "m3u8" : "ts"
         else if (key === "refresh") { if (!backend.busy) backend.reload() }
         else if (key === "account") editAccount()
-        else if (key === "signout") { signedOut(); backend.logout() }
-        else Qt.quit()
+        else { signedOut(); backend.logout() }
     }
     function open() { list.currentIndex = 0 }
     function focusContent() { list.forceActiveFocus() }
@@ -44,12 +42,12 @@ FocusScope {
             required property int index
             readonly property var entry: settings.items[index]
             width: ListView.view.width; height: 64; radius: 32
-            color: entry.kind === "danger" ? Theme.errorContainer : entry.kind === "action" ? Theme.secondary : "transparent"
+            color: entry.kind === "action" ? Theme.secondary : "transparent"
             border { width: ListView.isCurrentItem && list.activeFocus ? 3 : 0; color: Theme.primary }
             Label {
                 anchors { left: parent.left; leftMargin: 26; verticalCenter: parent.verticalCenter }
                 text: entry.name; font { pixelSize: 21; weight: Font.Medium }
-                color: entry.kind === "danger" ? Theme.errorInk : entry.kind === "action" ? Theme.secondaryInk : Theme.text
+                color: entry.kind === "action" ? Theme.secondaryInk : Theme.text
             }
             Rectangle { // switch
                 visible: entry.kind === "switch"

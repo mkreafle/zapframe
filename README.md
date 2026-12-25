@@ -51,6 +51,8 @@ On a **Steam Frame** the right controller is enough on its own: its stick moves 
 R2 does what L2 does above. R1 steps through the groups and comes round to the first again. The left
 controller still works too.
 
+To quit, go left to the side bar and choose **Quit**, below Settings. Going up from Channels gets there too.
+
 `/` searches, F11 toggles full screen, Ctrl+Q quits.
 
 ## Keeping the screen on
@@ -64,7 +66,13 @@ While a channel plays, Zapper holds off dimming and sleep in three ways:
    pointer motion.
 
 All three stop when playback stops. On a Steam Frame, playback stops once the headset has been off for
-10 seconds, so it goes quiet and can sleep. Put it back on and the channel returns, live. Settings > Keep Screen On turns them off and shows which are active.
+10 seconds, so it goes quiet and can sleep. Put it back on and the channel returns, live.
+
+When no picture is moving, the screen goes black with a dim, drifting clock to prevent burn-in: after a
+minute on a channel that doesn't respond, or three minutes in the menu. The first press only wakes it. A
+menu left open over a playing channel closes after five minutes.
+
+ Settings > Keep Screen On turns them off and shows which are active.
 
 ## Build
 

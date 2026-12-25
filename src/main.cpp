@@ -64,6 +64,7 @@ int main(int argc, char *argv[])
     KeepAwake keepAwake;
     Headset headset;
     Gamepad gamepad(Headset::isSteamFrame()); // its right controller works on its own
+    QObject::connect(&gamepad, &Gamepad::activity, &headset, &Headset::noteInput);
     LogoCacheFactory logos;
 
     QQmlApplicationEngine engine;
