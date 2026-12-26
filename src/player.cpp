@@ -7,11 +7,25 @@
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
 #include <QtMath>
+#include <unistd.h>
 #include <utility>
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
 
 namespace {
+// The Steam Frame's video decoder. The sandbox hides it unless the user has allowed access to devices.
+bool hasFrameDecoder()
+{
+    static const bool found = access("/dev/video-dec0", R_OK | W_OK) == 0;
+    return found;
+}
+
+// mpv never picks this kind of decoder by itself, so it has to be named.
+const char *hardwareDecoders()
+{
+    return hasFrameDecoder() ? "v4l2m2m-copy,auto-safe" : "auto-safe";
+}
+
 constexpr int kMaxAttempts = 8;
 constexpr qint64 kStallMs = 20000;  // no picture movement for this long means the stream is dead
 constexpr qint64 kFirstWaitMs = 40000; // some servers only start encoding when a channel is opened
@@ -127,12 +141,13 @@ Player::Player(QQuickItem *parent)
         {"osd-level", "0"}, {"load-scripts", "no"},
         {"user-agent", "Zapper/" APP_VERSION}, {"network-timeout", "45"}, // the watchdog is quicker
         // Streams with unknown data tracks are otherwise studied for many seconds before they start.
-        {"demuxer-lavf-analyzeduration", "1"},
+        // The Frame's decoder fails if the picture size isn't known when it opens, so it gets longer.
+        {"demuxer-lavf-analyzeduration", hasFrameDecoder() ? "5" : "1"},
         {"cache", "yes"}, {"demuxer-max-bytes", "64MiB"}, {"demuxer-max-back-bytes", "8MiB"},
         // Start after a short buffer; Wi-Fi hiccups on a handheld are then invisible.
         {"cache-pause-initial", "yes"}, {"cache-pause-wait", "1"},
         {"deinterlace", "auto"}, {"sid", "no"}, {"sub-create-cc-track", "yes"},
-        {"audio-client-name", "Zapper"}, {"hwdec", "auto-safe"},
+        {"audio-client-name", "Zapper"}, {"hwdec", hardwareDecoders()},
     };
     for (const auto &[name, value] : options)
         if (const int rc = mpv_set_option_string(h, name, value); rc < 0)
@@ -385,6 +400,6 @@ void Player::setHardwareDecoding(bool on)
     if (m_hardwareDecoding == on)
         return;
     m_hardwareDecoding = on;
-    mpv_set_property_string(m_mpv.get(), "hwdec", on ? "auto-safe" : "no");
+    mpv_set_property_string(m_mpv.get(), "hwdec", on ? hardwareDecoders() : "no");
     emit optionsChanged();
 }

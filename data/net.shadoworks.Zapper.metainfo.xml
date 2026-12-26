@@ -16,6 +16,9 @@
   <url type="homepage">https://github.com/mkreafle/zapper</url>
   <url type="bugtracker">https://github.com/mkreafle/zapper/issues</url>
   <releases>
+    <release version="1.2.1" date="2026-12-25">
+      <description><p>Optional hardware decoding on Steam Frame, which needs an extra permission. See the troubleshooting guide.</p></description>
+    </release>
     <release version="1.2.0" date="2026-12-25">
       <description><p>M3U playlists, with groups, logos and a guide.</p></description>
     </release>

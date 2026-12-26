@@ -21,8 +21,26 @@ page opens in a browser, type the same address under Settings > Add an HDHomeRun
 block the search but not the typed address.
 
 **The picture is broken or stutters.** Turn off Settings > Hardware Decoding. The options panel (Menu
-while watching) shows the resolution, codec and decoder in use. On the Steam Frame, software decoding
-is what testing showed.
+while watching) shows the resolution, codec and decoder in use. On the Steam Frame it is
+software decoding unless you turn on the video chip as described next.
+
+**Using the Steam Frame's video chip.** Zapper can use it for H.264 channels, which greatly cuts the
+processor time spent on decoding, but channels take about a second longer to start. Flatpak hides the chip by default, and the only permission
+that shows it opens every device, **including the headset's cameras**. Zapper doesn't use the cameras, but
+the choice is yours. To allow it, close Zapper, then run this on the Frame:
+
+```sh
+flatpak override --user --device=all net.shadoworks.Zapper
+```
+
+To undo it, which also clears any other permission changes you made for Zapper:
+
+```sh
+flatpak override --user --reset net.shadoworks.Zapper
+```
+
+Interlaced channels and MPEG-2, which many HDHomeRun channels use, are still decoded in software because
+the chip can't play them.
 
 **The guide is empty.** Use Settings > Refresh Channels and Guide. If your server has a separate guide
 address, enter it under Change Server or Login.
