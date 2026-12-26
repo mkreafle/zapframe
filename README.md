@@ -102,6 +102,15 @@ Mode or on a Steam Frame, which have their own volume and screen controls.
 To choose a monitor for full screen, use **Settings > Monitor**, which appears when there are several. The
 volume, the monitor, the window's size and whether it was full screen are kept for next time.
 
+## Discord
+
+**Settings > Show on Discord** tells your Discord friends that you are watching. It is off until you turn
+it on, and has two levels: **Zapper Only** shows that you are watching, **Channel** also shows the channel and
+the programme. Your server's address, your login and the channel logos are never sent.
+
+It needs the Discord app on the same device; Discord in a web browser won't do. If Discord is started after
+Zapper it can take 20 seconds to connect.
+
 ## Keeping the screen on
 
 While a channel plays, Zapper holds off dimming and sleep in three ways:

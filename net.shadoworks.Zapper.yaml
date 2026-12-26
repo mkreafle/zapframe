@@ -15,6 +15,10 @@ finish-args:
   - --device=input
   # Which real controller is behind Steam's virtual one, for the right button labels.
   - --filesystem=xdg-data/Steam/config/virtualgamepadinfo.txt:ro
+  # Discord's local socket, for showing what is on. Off unless the user turns it on.
+  - --filesystem=xdg-run/discord-ipc-0
+  - --filesystem=xdg-run/app/com.discordapp.Discord:create
+  - --filesystem=xdg-run/app/dev.vencord.Vesktop:create
   # Keep the screen on: desktops use ScreenSaver, SteamOS and logind use login1.
   - --talk-name=org.freedesktop.ScreenSaver
   - --system-talk-name=org.freedesktop.login1

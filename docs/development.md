@@ -12,6 +12,7 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 | `src/player` | mpv, reconnecting, stall detection |
 | `src/keepawake` | Holds off dimming and sleep |
 | `src/headset` | Notices when a Steam Frame is taken off |
+| `src/discord` | Shows what is on in Discord, over its local socket |
 | `src/desktop` | Windows and monitors on a normal desktop |
 | `src/gamepad` | Turns controller input into key events |
 | `qml/` | The interface; colours and sizes are in `Theme.qml` |
@@ -35,6 +36,8 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 - **Button labels.** QML names buttons as on the Deck and looks them up in `gamepad.glyphs`. Steam's virtual
   controller claims to be an Xbox one, so anything from Valve keeps the Deck's labels unless Steam's
   `virtualgamepadinfo.txt` names another controller. The Flatpak may read that one file.
+- **Discord.** Only names and times go out. Never add logos or links: they can contain the server's address.
+  Test with a stand-in socket, because anything sent to the real one is seen by your friends.
 - **Desktop extras.** `desktop.active` is false in Game Mode and on the Frame. Check it before adding
   anything for the mouse, so the controller interface stays the same.
 - **Changing monitor.** Wayland only takes one along with a full screen request, and Qt only passes it on for

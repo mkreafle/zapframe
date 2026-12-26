@@ -1,5 +1,6 @@
 #include "backend.h"
 #include "desktop.h"
+#include "discord.h"
 #include "gamepad.h"
 #include "headset.h"
 #include "keepawake.h"
@@ -67,6 +68,7 @@ int main(int argc, char *argv[])
     Desktop desktop(!keepAwake.gamescope() && !Headset::isSteamFrame());
     Gamepad gamepad(Headset::isSteamFrame(), desktop.active()); // a Frame's right controller works on its own
     QObject::connect(&gamepad, &Gamepad::activity, &headset, &Headset::noteInput);
+    Discord discord;
     LogoCacheFactory logos;
 
     QQmlApplicationEngine engine;
@@ -74,6 +76,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("keepAwake", &keepAwake);
     engine.rootContext()->setContextProperty("desktop", &desktop);
+    engine.rootContext()->setContextProperty("discord", &discord);
     engine.rootContext()->setContextProperty("headset", &headset);
     engine.rootContext()->setContextProperty("gamepad", &gamepad);
     engine.rootContext()->setContextProperty("startWindowed", parser.isSet(windowed));

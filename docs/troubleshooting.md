@@ -42,6 +42,15 @@ flatpak override --user --reset net.shadoworks.Zapper
 Interlaced channels and MPEG-2, which many HDHomeRun channels use, are still decoded in software because
 the chip can't play them.
 
+**Discord shows nothing.** Settings > Show on Discord says whether Zapper is connected. In Discord, check
+that sharing your activity is allowed in its settings. If Discord isn't a Flatpak, start it before Zapper.
+The Equibop Flatpak keeps its connection to itself, so it has to be opened to Zapper, which also lets Zapper
+reach the other private runtime files of Equibop:
+
+```sh
+flatpak override --user --filesystem=xdg-run/.flatpak/org.equicord.equibop/xdg-run net.shadoworks.Zapper
+```
+
 **The guide is empty.** Use Settings > Refresh Channels and Guide. If your server has a separate guide
 address, enter it under Change Server or Login.
 

@@ -1,3 +1,4 @@
+#include "discord.h"
 #include "epg.h"
 #include "hdhr.h"
 #include "headset.h"
@@ -171,6 +172,19 @@ private slots:
         QVERIFY(!f.update(false, 111000));
         WornFilter blind; // never saw anyone: not to be trusted
         QVERIFY(blind.update(false, 999999));
+    }
+    void discord()
+    {
+        const QByteArray f = Discord::frame(1, {{"a", 1}});
+        QCOMPARE(f.left(8), QByteArray("\x01\0\0\0\x07\0\0\0", 8));
+        QCOMPARE(f.mid(8), json("{'a':1}"));
+        QVERIFY(Discord::presence({})["activity"].isNull());
+        const QJsonObject shown = Discord::presence({{"title", QString(200, 'x')}, {"channel", "Q"}, {"start", 100}, {"stop", 200}})["activity"].toObject();
+        QCOMPARE(shown["details"].toString().size(), 128);
+        QCOMPARE(shown["state"].toString().size(), 2);
+        QCOMPARE(shown["timestamps"].toObject()["end"].toInteger(), 200000);
+        const QJsonObject vague = Discord::presence({{"start", 100}})["activity"].toObject();
+        QVERIFY(!vague.contains("details") && !vague.contains("state"));
     }
     void logins()
     {

@@ -36,6 +36,7 @@ class Backend : public QObject
     Q_PROPERTY(bool resumeLast READ resumeLast WRITE setResumeLast NOTIFY preferencesChanged)
     Q_PROPERTY(bool hardwareDecoding READ hardwareDecoding WRITE setHardwareDecoding NOTIFY preferencesChanged)
     Q_PROPERTY(QString format READ format WRITE setFormat NOTIFY preferencesChanged)
+    Q_PROPERTY(int discord READ discord WRITE setDiscord NOTIFY preferencesChanged) // 0 off, 1 only that TV is on, 2 the channel too
     Q_PROPERTY(int volume READ volume WRITE setVolume NOTIFY volumeChanged) // 0 to 100, desktops only
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY volumeChanged)
     Q_PROPERTY(bool fullScreen READ fullScreen WRITE setFullScreen NOTIFY preferencesChanged)
@@ -73,6 +74,8 @@ public:
     void setHardwareDecoding(bool v) { set("hardwareDecoding", v); }
     QString format() const { return m_settings.value("format", "ts").toString(); }
     void setFormat(const QString &v) { set("format", v); }
+    int discord() const { return qBound(0, m_settings.value("discord", 0).toInt(), 2); }
+    void setDiscord(int v) { set("discord", v); }
     int volume() const { return qBound(0, m_settings.value("volume", 100).toInt(), 100); }
     void setVolume(int v);
     bool muted() const { return m_settings.value("muted", false).toBool(); }

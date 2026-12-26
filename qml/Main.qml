@@ -95,6 +95,18 @@ Window {
     }
 
     Timer { interval: 15000; running: true; repeat: true; onTriggered: root.tick++ }
+    // Discord gets names and times only. Addresses, logos included, can give the server away.
+    property double watchingSince: 0
+    readonly property bool watching: player.wanted && headset.worn
+    onWatchingChanged: watchingSince = watching ? Math.floor(Date.now() / 1000) : 0
+    readonly property var shared: {
+        if (!watching || !backend.discord) return {}
+        if (backend.discord === 1 || !current.name) return { start: watchingSince }
+        const p = current.now
+        return p ? { title: p.title, channel: current.name, start: p.start, stop: p.stop } : { title: current.name, start: watchingSince }
+    }
+    Binding { target: discord; property: "activity"; value: root.shared }
+    Binding { target: discord; property: "enabled"; value: backend.discord > 0 }
     Binding { target: keepAwake; property: "active"; value: backend.keepAwake && player.wanted && headset.worn }
 
     Connections {
