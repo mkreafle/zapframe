@@ -13,6 +13,8 @@ finish-args:
   - --socket=pulseaudio
   - --device=dri
   - --device=input
+  # Which real controller is behind Steam's virtual one, for the right button labels.
+  - --filesystem=xdg-data/Steam/config/virtualgamepadinfo.txt:ro
   # Keep the screen on: desktops use ScreenSaver, SteamOS and logind use login1.
   - --talk-name=org.freedesktop.ScreenSaver
   - --system-talk-name=org.freedesktop.login1

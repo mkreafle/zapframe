@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(zapper VERSION 1.2.1 LANGUAGES CXX)
+project(zapper VERSION 1.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -34,7 +34,7 @@ qt_add_executable(zapper
     src/player.cpp src/player.h
     src/keepawake.cpp src/keepawake.h
     src/gamepad.cpp src/gamepad.h
-    src/headset.cpp src/headset.h)
+    src/headset.cpp src/headset.h src/desktop.cpp src/desktop.h)
 target_compile_definitions(zapper PRIVATE APP_ID="${APP_ID}" APP_VERSION="${PROJECT_VERSION}")
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(zapper URI Zapper VERSION 1.0 QML_FILES
@@ -43,6 +43,7 @@ qt_add_qml_module(zapper URI Zapper VERSION 1.0 QML_FILES
     qml/SettingsScreen.qml qml/WatchScreen.qml qml/Keyboard.qml qml/Field.qml
     qml/PushButton.qml qml/Hints.qml qml/Logo.qml qml/Icon.qml qml/Label.qml
     qml/Rail.qml qml/Saver.qml qml/Chip.qml
+    qml/Hover.qml qml/IconButton.qml qml/ScrollHandle.qml qml/VolumeControl.qml
     RESOURCES assets/GoogleSansFlex.ttf)
 target_link_libraries(zapper PRIVATE zappercore Qt6::Gui Qt6::Qml Qt6::Quick Qt6::OpenGL
     Qt6::DBus Qt6::Concurrent PkgConfig::MPV PkgConfig::SDL3 PkgConfig::XTST)

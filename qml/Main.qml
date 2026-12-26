@@ -6,8 +6,8 @@ Window {
     id: root
     width: 1280; height: 800
     minimumWidth: 640; minimumHeight: 400
-    visible: true
-    visibility: startWindowed ? Window.Windowed : Window.FullScreen
+    visible: !desktop.active
+    visibility: desktop.active ? Window.Hidden : startWindowed ? Window.Windowed : Window.FullScreen
     title: "Zapper"
     color: "black"
 
@@ -16,6 +16,19 @@ Window {
     property int tick: 0
     property bool started: false
     readonly property var current: { tick; backend.guideRevision; return backend.channel(currentId) }
+
+    readonly property bool isFull: visibility === Window.FullScreen
+    function setFull(full) {
+        if (!desktop.active) visibility = full ? Window.FullScreen : Window.Windowed
+        else if (full) desktop.fullScreen(root, backend.monitor)
+        else desktop.windowed(root, backend.windowSize)
+    }
+    function toggleFull() { const full = !isFull; backend.fullScreen = full; setFull(full) }
+    // The window's size is kept for next time, once it has stopped changing.
+    onWidthChanged: sizeTimer.restart()
+    onHeightChanged: sizeTimer.restart()
+    Timer { id: sizeTimer; interval: 500; onTriggered: if (desktop.active && root.visibility === Window.Windowed) backend.windowSize = Qt.size(root.width, root.height) }
+    function louder(by) { if (by > 0 || !backend.muted) backend.volume += by; volumeNote.show() }
 
     // Shows the new channel at once but only opens the stream after a pause, so holding a
     // direction to surf does not hammer the server.
@@ -45,11 +58,18 @@ Window {
         show("watch")
     }
 
-    Component.onCompleted: show(backend.hasSource ? "browse" : "login")
+    Component.onCompleted: {
+        if (desktop.active) setFull(backend.fullScreen && !startWindowed)
+        show(backend.hasSource ? "browse" : "login")
+    }
     onClosing: player.stop()
     // Ctrl+Q quits from anywhere; F11 toggles full screen
     Shortcut { sequences: ["Ctrl+Q"]; onActivated: Qt.quit() }
-    Shortcut { sequences: ["F11"]; onActivated: root.visibility = root.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
+    Shortcut { sequences: ["F11"]; onActivated: root.toggleFull() }
+    component VolumeKey: Shortcut { enabled: desktop.active && root.page !== "login" && !keyboard.visible }
+    VolumeKey { sequences: ["+", "="]; onActivated: root.louder(5) }
+    VolumeKey { sequences: ["-"]; onActivated: root.louder(-5) }
+    VolumeKey { sequences: ["M"]; autoRepeat: false; onActivated: { backend.muted = !backend.muted; volumeNote.show() } }
 
     Timer { id: zapTimer; onTriggered: { player.play(backend.streamUrl(root.currentId, false), backend.streamUrl(root.currentId, true), backend.userAgent(root.currentId), backend.referrer(root.currentId)); backend.markWatched(root.currentId) } }
     // Burn-in protection. Without a moving picture the screen saver takes over; with one, a menu that
@@ -101,6 +121,7 @@ Window {
         anchors.fill: parent
         hardwareDecoding: backend.hardwareDecoding
         away: !headset.worn
+        volume: !desktop.active ? 100 : backend.muted ? 0 : backend.volume
         onStateChanged: if (state === Player.Failed || (state === Player.Reconnecting && attempt > 1)) backend.explainFailure(root.currentId)
     }
 
@@ -115,7 +136,9 @@ Window {
             anchors.fill: parent
             visible: root.page === "watch"
             player: player
-            info: root.current; tick: root.tick
+            info: root.current; tick: root.tick; fullScreen: root.isFull
+            onToggleFullScreen: root.toggleFull()
+            onLouder: by => root.louder(by)
             onZap: by => root.zap(by)
             onLastChannel: root.tune(backend.previousChannel(), 0)
             onOpenBrowse: root.show("browse")
@@ -128,13 +151,16 @@ Window {
             anchors.fill: parent
             visible: root.page !== "watch"
             Rectangle { anchors.fill: parent; color: "#80000000" }
-            TapHandler { onTapped: if (root.currentId) root.show("watch") }
+            MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.BackButton; onClicked: if (root.currentId) root.show("watch") }
 
             Rectangle {
                 id: shell
                 anchors { fill: parent; margins: 20 }
                 radius: 40; color: Theme.container
-                TapHandler { }
+                MouseArea { // clicks and scrolling stop here
+                    anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: e => e.accepted = true
+                    onClicked: e => { if (e.button === Qt.BackButton && root.currentId && root.page !== "login") root.show("watch") }
+                }
 
                 Keys.onPressed: e => {
                     if (root.page === "login") return
@@ -186,7 +212,9 @@ Window {
                             id: settings
                             anchors.fill: parent
                             visible: root.page === "settings"
-                            streamInfo: player.streamInfo
+                            streamInfo: player.streamInfo; fullScreen: root.isFull
+                            onToggleFullScreen: root.toggleFull()
+                            onMonitorChosen: if (root.isFull) root.setFull(true)
                             onLeaveLeft: rail.forceActiveFocus()
                             onEditAccount: root.show("login")
                             onEditPlaylist: { root.show("login"); login.load(true) }
@@ -202,14 +230,20 @@ Window {
                     }
                     Hints {
                         anchors { left: parent.left; leftMargin: 26; bottom: parent.bottom; bottomMargin: 18 }
-                        readonly property var tv: root.currentId ? [["B", "Esc", "Back to TV"]] : []
-                        entries: rail.atQuit ? [["A", "Enter", "Quit"]].concat(tv)
-                               : root.page === "browse" ? [["A", "Enter", "Watch"], ["X", "F", "Favourite"], ["Y", "G", "Guide"], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group"], ["☰", "S", "Settings"]].concat(tv)
-                               : root.page === "guide" ? [["A", "Enter", "Watch channel"], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "2 hours"], [gamepad.oneHanded ? "R2" : "L2", "Home", "Now"], ["X", "F", "Favourite"]].concat(tv)
-                               : root.page === "settings" ? [["A", "Enter", "Change"]].concat(tv)
-                               : [["A", "Enter", gamepad.inUse ? "Edit" : "Next"], ["☰", "Menu", "Connect"]].concat(backend.hasSource ? [["B", "Esc", "Cancel"]] : [])
+                        readonly property var tv: root.currentId ? [["B", "Esc", "Back to TV", [Qt.Key_Escape]]] : []
+                        entries: rail.atQuit ? [["A", "Enter", "Quit", [Qt.Key_Return]]].concat(tv)
+                               : root.page === "browse" ? [["A", "Enter", "Watch", [Qt.Key_Return]], ["X", "F", "Favourite", [Qt.Key_F]], ["Y", "G", "Guide", [Qt.Key_G]], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], ["☰", "S", "Settings", [Qt.Key_S]]].concat(tv)
+                               : root.page === "guide" ? [["A", "Enter", "Watch channel", [Qt.Key_Return]], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "2 hours", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], [gamepad.oneHanded ? "R2" : "L2", "Home", "Now", [Qt.Key_Home]], ["X", "F", "Favourite", [Qt.Key_F]]].concat(tv)
+                               : root.page === "settings" ? [["A", "Enter", "Change", [Qt.Key_Return]]].concat(tv)
+                               : [["A", "Enter", gamepad.inUse ? "Edit" : "Next", [gamepad.inUse ? Qt.Key_Select : Qt.Key_Return]], ["☰", "Menu", "Connect", [Qt.Key_Menu]]].concat(backend.hasSource ? [["B", "Esc", "Cancel", [Qt.Key_Escape]]] : [])
+                    }
+                    IconButton {
+                        visible: desktop.active
+                        anchors { right: clock.left; rightMargin: 12; verticalCenter: clock.verticalCenter }
+                        icon: root.isFull ? "fullscreen_exit" : "fullscreen"; onClicked: root.toggleFull()
                     }
                     Label {
+                        id: clock
                         anchors { right: parent.right; rightMargin: 28; bottom: parent.bottom; bottomMargin: 18 }
                         text: { root.tick; return Theme.clock(Date.now() / 1000) }
                         font { pixelSize: 19; weight: Font.Medium }
@@ -217,6 +251,19 @@ Window {
                 }
             }
             Keyboard { id: keyboard }
+        }
+        Rectangle { // shown briefly when the volume changes
+            id: volumeNote
+            function show() { visible = true; volumeTimer.restart() }
+            visible: false
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 32 }
+            width: 170; height: 56; radius: 28; color: "#f21d2024"
+            Row {
+                anchors.centerIn: parent; spacing: 12
+                Icon { name: backend.muted || !backend.volume ? "volume_off" : "volume_up"; size: 28 }
+                Label { anchors.verticalCenter: parent.verticalCenter; text: backend.muted ? "Muted" : backend.volume + "%"; font { pixelSize: 21; weight: Font.Medium } }
+            }
+            Timer { id: volumeTimer; interval: 1500; onTriggered: volumeNote.visible = false }
         }
         Saver {
             anchors.fill: parent

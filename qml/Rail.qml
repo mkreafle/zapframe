@@ -48,6 +48,7 @@ FocusScope {
             Icon { anchors.centerIn: parent; size: 28; name: entry.icon + (entry.selected ? "_fill1" : ""); color: entry.selected ? Theme.secondaryInk : Theme.dim }
         }
         Label { anchors.horizontalCenter: parent.horizontalCenter; y: 56; text: entry.name; color: entry.selected ? Theme.text : Theme.dim; font { pixelSize: 17; weight: Font.Medium } }
+        Hover { radius: 20 }
         TapHandler { onTapped: entry.tapped() }
     }
     Column {

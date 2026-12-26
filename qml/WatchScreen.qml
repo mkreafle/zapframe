@@ -13,6 +13,9 @@ FocusScope {
     signal openBrowse
     signal openGuide
     signal toggleFavourite
+    signal toggleFullScreen
+    signal louder(int by)
+    property bool fullScreen
 
     readonly property bool settled: player.state === Player.Playing
     readonly property bool showBanner: banner || !settled
@@ -36,7 +39,7 @@ FocusScope {
         else player.pictureMode = (player.pictureMode + by + 3) % 3
     }
 
-    Timer { id: hide; interval: 5000; onTriggered: watch.banner = false }
+    Timer { id: hide; interval: 5000; onTriggered: if (barMouse.hovered) restart(); else watch.banner = false }
     onSettledChanged: if (settled && visible) flash()
 
     Keys.onPressed: e => {
@@ -61,7 +64,28 @@ FocusScope {
         else if (e.key === Qt.Key_F) { if (!e.isAutoRepeat) { toggleFavourite(); flash() } }
         else e.accepted = false
     }
-    TapHandler { onTapped: { if (watch.options) watch.options = false; else if (watch.banner) watch.openBrowse(); else watch.flash() } }
+    MouseArea {
+        property point last
+        anchors.fill: parent
+        acceptedButtons: desktop.active ? Qt.LeftButton | Qt.RightButton | Qt.BackButton : Qt.LeftButton
+        hoverEnabled: desktop.active
+        cursorShape: desktop.active && !watch.showBanner && !watch.options ? Qt.BlankCursor : Qt.ArrowCursor
+        onPositionChanged: e => { // small nudges don't count
+            if (!desktop.active || Math.abs(e.x - last.x) + Math.abs(e.y - last.y) < 6) return
+            last = Qt.point(e.x, e.y)
+            watch.flash()
+        }
+        onClicked: e => {
+            if (e.button !== Qt.LeftButton) { watch.options = false; watch.openBrowse() }
+            else if (watch.options) watch.options = false
+            else if (!desktop.active) { if (watch.banner) watch.openBrowse(); else watch.flash() }
+            else if (watch.player.state === Player.Failed) watch.player.retry()
+            else if (watch.banner) watch.banner = false
+            else watch.flash()
+        }
+        onDoubleClicked: e => { if (desktop.active && e.button === Qt.LeftButton) watch.toggleFullScreen() }
+        onWheel: e => { if (desktop.active && e.angleDelta.y) watch.louder(e.angleDelta.y > 0 ? 5 : -5) }
+    }
 
     Column {
         anchors.centerIn: parent
@@ -90,7 +114,7 @@ FocusScope {
             readonly property bool loading: watch.player.state === Player.Loading
             onLoadingChanged: slow = false
             Timer { interval: 5000; running: reason.loading; onTriggered: reason.slow = true }
-            text: [backend.streamProblem || (slow ? "Some channels need a moment to start." : ""), failed ? "Press " + (gamepad.inUse ? "A" : "Enter") + " to try again, or change channel." : ""].filter(t => t).join("\n")
+            text: [backend.streamProblem || (slow ? "Some channels need a moment to start." : ""), failed ? "Press " + (gamepad.inUse ? gamepad.words.A ?? "A" : "Enter") + " to try again, or change channel." : ""].filter(t => t).join("\n")
             horizontalAlignment: Text.AlignHCenter; lineHeight: 1.3
             color: Theme.dim; font.pixelSize: 20
         }
@@ -104,6 +128,8 @@ FocusScope {
         visible: y < parent.height
         Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         radius: 40; color: "#f21d2024"
+        MouseArea { anchors.fill: parent; enabled: desktop.active }
+        HoverHandler { id: barMouse; enabled: desktop.active }
         Rectangle { x: 24; y: 24; width: 124; height: 96; radius: 22; color: Theme.surface }
         Logo { id: bigLogo; x: 34; y: 32; width: 104; height: 80; source: watch.info.logo ?? ""; number: watch.info.num ?? "" }
         Column {
@@ -137,7 +163,14 @@ FocusScope {
         }
         Hints {
             anchors { left: parent.left; leftMargin: 28; bottom: parent.bottom; bottomMargin: 18 }
-            entries: [["▲▼", "↑↓", "Channel"], ["◀", "←", "List"], ["Y", "G", "Guide"], [gamepad.oneHanded ? "R2" : "L2", "Home", "Last channel"], ["X", "F", "Favourite"], ["☰", "O", "Options"]]
+            entries: [["▲▼", "↑↓", "Channel", [Qt.Key_Up, Qt.Key_Down]], ["◀", "←", "List", [Qt.Key_Left]], ["Y", "G", "Guide", [Qt.Key_G]], [gamepad.oneHanded ? "R2" : "L2", "Home", "Last channel", [Qt.Key_Home]], ["X", "F", "Favourite", [Qt.Key_F]], ["☰", "O", "Options", [Qt.Key_O]]]
+        }
+        Row {
+            visible: desktop.active
+            anchors { right: parent.right; rightMargin: 24; bottom: parent.bottom; bottomMargin: 10 }
+            spacing: 14
+            VolumeControl { }
+            IconButton { icon: watch.fullScreen ? "fullscreen_exit" : "fullscreen"; onClicked: watch.toggleFullScreen() }
         }
     }
 
@@ -145,6 +178,7 @@ FocusScope {
         visible: watch.options
         anchors { right: parent.right; rightMargin: 32; verticalCenter: parent.verticalCenter }
         width: 460; height: optionList.height + 96; radius: 32; color: "#f21d2024"
+        MouseArea { anchors.fill: parent }
         Label { x: 24; y: 18; text: "Options"; color: Theme.text; font { pixelSize: 22; weight: Font.Medium } }
         ListView {
             id: optionList
@@ -161,6 +195,7 @@ FocusScope {
                     width: 270; horizontalAlignment: Text.AlignRight
                     text: "‹ " + watch.optionItems[index].value + " ›"; color: parent.current ? Theme.primaryInk : Theme.dim; font.pixelSize: 17
                 }
+                Hover { }
                 TapHandler { onTapped: { optionList.currentIndex = index; watch.change(index, 1) } }
             }
         }

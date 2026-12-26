@@ -18,5 +18,6 @@ Rectangle {
         Icon { visible: name; name: chip.selected && !chip.icon ? "check" : chip.icon; size: 22; color: label.color; anchors.verticalCenter: parent.verticalCenter }
         Label { id: label; text: chip.text; color: chip.selected ? Theme.secondaryInk : Theme.dim; font.weight: Font.Medium }
     }
+    Hover { }
     TapHandler { onTapped: chip.tapped() }
 }

@@ -205,6 +205,19 @@ void Backend::set(const char *key, const QVariant &value)
     emit preferencesChanged();
 }
 
+void Backend::setVolume(int v) // turning it up or down also ends muting
+{
+    m_settings.setValue("volume", qBound(0, v, 100));
+    m_settings.setValue("muted", false);
+    emit volumeChanged();
+}
+
+void Backend::setMuted(bool v)
+{
+    m_settings.setValue("muted", v);
+    emit volumeChanged();
+}
+
 void Backend::setBusy(bool busy)
 {
     if (m_busy != busy) {

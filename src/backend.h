@@ -5,6 +5,7 @@
 #include "tunerfinder.h"
 #include <QNetworkAccessManager>
 #include <QSettings>
+#include <QSize>
 #include <QTimer>
 #include <QVariantMap>
 #include <functional>
@@ -35,6 +36,11 @@ class Backend : public QObject
     Q_PROPERTY(bool resumeLast READ resumeLast WRITE setResumeLast NOTIFY preferencesChanged)
     Q_PROPERTY(bool hardwareDecoding READ hardwareDecoding WRITE setHardwareDecoding NOTIFY preferencesChanged)
     Q_PROPERTY(QString format READ format WRITE setFormat NOTIFY preferencesChanged)
+    Q_PROPERTY(int volume READ volume WRITE setVolume NOTIFY volumeChanged) // 0 to 100, desktops only
+    Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY volumeChanged)
+    Q_PROPERTY(bool fullScreen READ fullScreen WRITE setFullScreen NOTIFY preferencesChanged)
+    Q_PROPERTY(QString monitor READ monitor WRITE setMonitor NOTIFY preferencesChanged) // empty: any
+    Q_PROPERTY(QSize windowSize READ windowSize WRITE setWindowSize NOTIFY preferencesChanged)
     Q_PROPERTY(QString version READ version CONSTANT)
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -67,6 +73,16 @@ public:
     void setHardwareDecoding(bool v) { set("hardwareDecoding", v); }
     QString format() const { return m_settings.value("format", "ts").toString(); }
     void setFormat(const QString &v) { set("format", v); }
+    int volume() const { return qBound(0, m_settings.value("volume", 100).toInt(), 100); }
+    void setVolume(int v);
+    bool muted() const { return m_settings.value("muted", false).toBool(); }
+    void setMuted(bool v);
+    bool fullScreen() const { return m_settings.value("fullScreen", true).toBool(); }
+    void setFullScreen(bool v) { set("fullScreen", v); }
+    QString monitor() const { return m_settings.value("monitor").toString(); }
+    void setMonitor(const QString &v) { set("monitor", v); }
+    QSize windowSize() const { return m_settings.value("windowSize", QSize(1280, 800)).toSize(); }
+    void setWindowSize(const QSize &v) { set("windowSize", v); }
 
     Q_INVOKABLE void login(const QString &server, const QString &user, const QString &password, const QString &epgUrl);
     Q_INVOKABLE void logout();
@@ -96,6 +112,7 @@ signals:
     void errorChanged();
     void guideChanged();
     void preferencesChanged();
+    void volumeChanged();
     void ready(); // channel list loaded
 
 private:

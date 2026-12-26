@@ -15,5 +15,6 @@ Rectangle {
         font { pixelSize: 21; weight: Font.Medium }
     }
     Keys.onPressed: e => { if (Theme.isOk(e) && !e.isAutoRepeat) { e.accepted = true; button.clicked() } }
+    Hover { }
     TapHandler { onTapped: { button.forceActiveFocus(); button.clicked() } }
 }

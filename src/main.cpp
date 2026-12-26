@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "desktop.h"
 #include "gamepad.h"
 #include "headset.h"
 #include "keepawake.h"
@@ -63,7 +64,8 @@ int main(int argc, char *argv[])
     Backend backend;
     KeepAwake keepAwake;
     Headset headset;
-    Gamepad gamepad(Headset::isSteamFrame()); // its right controller works on its own
+    Desktop desktop(!keepAwake.gamescope() && !Headset::isSteamFrame());
+    Gamepad gamepad(Headset::isSteamFrame(), desktop.active()); // a Frame's right controller works on its own
     QObject::connect(&gamepad, &Gamepad::activity, &headset, &Headset::noteInput);
     LogoCacheFactory logos;
 
@@ -71,6 +73,7 @@ int main(int argc, char *argv[])
     engine.setNetworkAccessManagerFactory(&logos);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("keepAwake", &keepAwake);
+    engine.rootContext()->setContextProperty("desktop", &desktop);
     engine.rootContext()->setContextProperty("headset", &headset);
     engine.rootContext()->setContextProperty("gamepad", &gamepad);
     engine.rootContext()->setContextProperty("startWindowed", parser.isSet(windowed));

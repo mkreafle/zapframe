@@ -36,6 +36,6 @@ FocusScope {
             visible: !input.text
             text: field.placeholder; color: Theme.dim; opacity: 0.6; font.pixelSize: 20
         }
-        TapHandler { onTapped: { field.forceActiveFocus(); field.keyboardRequested() } }
+        TapHandler { onTapped: { field.forceActiveFocus(); if (!desktop.active || gamepad.inUse) field.keyboardRequested() } }
     }
 }

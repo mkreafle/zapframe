@@ -18,7 +18,8 @@ FocusScope {
         { id: "recent", name: "Recent", icon: "history" }],
         backend.categories, [{ id: "search", name: search || "Search", icon: "search" }])
     readonly property int selectedId: { backend.channels.count; return backend.channels.idAt(list.currentIndex) }
-    readonly property var info: { tick; backend.guideRevision; return backend.channel(selectedId) }
+    property int hoveredId: 0 // the mouse previews a channel without selecting it
+    readonly property var info: { tick; backend.guideRevision; return backend.channel(hoveredId || selectedId) }
 
     function setCategory(id) {
         category = id
@@ -68,6 +69,10 @@ FocusScope {
             selected: browse.category === modelData.id
             focused: ListView.isCurrentItem && chips.activeFocus
             onTapped: { chips.currentIndex = index; chips.activate() }
+        }
+        WheelHandler {
+            enabled: desktop.active
+            onWheel: e => chips.contentX = Math.max(chips.originX, Math.min(chips.originX + Math.max(0, chips.contentWidth - chips.width), chips.contentX - e.angleDelta.y))
         }
         // A new set of chips resets the position, and the source chip may shift the others along.
         function sync() { currentIndex = Math.max(0, browse.groups.findIndex(g => g.id === browse.category)) }
@@ -138,14 +143,22 @@ FocusScope {
                     Rectangle { width: { browse.tick; return parent.width * Theme.progress(item.nowStart, item.nowStop) } height: 4; radius: 2; color: Theme.primary }
                 }
             }
+            Hover {
+                id: hover
+                onHoveredChanged: if (hovered) browse.hoveredId = item.channelId; else if (browse.hoveredId === item.channelId) browse.hoveredId = 0
+            }
             Row {
                 id: badges
                 anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
                 spacing: 6
-                Icon { visible: item.favourite; name: "star_fill1"; size: 22; color: Theme.dim }
+                Icon {
+                    visible: item.favourite || hover.hovered; name: item.favourite ? "star_fill1" : "star"; size: 22; color: Theme.dim
+                    MouseArea { anchors { fill: parent; margins: -10 } enabled: desktop.active; onClicked: backend.toggleFavourite(item.channelId) }
+                }
                 Icon { visible: item.playing; name: "play_arrow_fill1"; size: 24; color: Theme.primary }
             }
             TapHandler { onTapped: { list.currentIndex = index; list.forceActiveFocus(); browse.picked(channelId) } }
+            TapHandler { enabled: desktop.active; acceptedButtons: Qt.RightButton; onTapped: backend.toggleFavourite(channelId) }
         }
         Keys.onPressed: e => {
             e.accepted = true
@@ -171,13 +184,14 @@ FocusScope {
             visible: !list.count
             text: backend.busy ? "Loading channels…"
                 : backend.error ? backend.error + "\nUse Refresh in Settings to try again."
-                : browse.category === "favourites" ? "No favourites yet. Press " + (gamepad.inUse ? "X" : "F") + " on a channel to add it."
+                : browse.category === "favourites" ? "No favourites yet. Press " + (gamepad.inUse ? (gamepad.words.X ?? "X") + " on" : desktop.active ? "F or right-click on" : "F on") + " a channel to add it."
                 : browse.category === "recent" ? "Channels you watch will show up here."
                 : "No channels match."
             color: Theme.dim; font.pixelSize: 20; lineHeight: 1.3
         }
     }
 
+    ScrollHandle { view: list }
     Rectangle {
         anchors { left: list.right; leftMargin: 16; right: parent.right; top: list.top; bottom: parent.bottom }
         radius: 28; color: Theme.low; clip: true

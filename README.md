@@ -75,6 +75,9 @@ keeps its own favourites and recent channels.
 | L2 | Home | Last channel | Top of the list; now in the guide |
 | Menu | S (menu), O (TV) | Options: audio, subtitles, picture | Settings |
 
+The hints on screen show the buttons of the controller you used last: Steam Deck, Xbox, PlayStation or
+Switch. On a Switch controller the buttons go by their letters, so A selects.
+
 On a **Steam Frame** the right controller is enough on its own: its stick moves and changes channel, and
 R2 does what L2 does above. R1 steps through the groups and comes round to the first again. The left
 controller still works too.
@@ -82,6 +85,22 @@ controller still works too.
 To quit, go left to the side bar and choose **Quit**, below Settings. Going up from Channels gets there too.
 
 `/` searches, F11 toggles full screen, Ctrl+Q quits.
+
+### On a desktop
+
+Everything can be clicked, including the hints along the bottom. These extras don't appear in SteamOS Game
+Mode or on a Steam Frame, which have their own volume and screen controls.
+
+| | |
+|---|---|
+| **Move the mouse** | Shows the bar with the volume and full screen buttons; it and the pointer hide again |
+| **Wheel** | Volume over the picture, scrolling in lists |
+| **Double-click the picture** or F11 | Full screen or window |
+| **Right-click** | On the picture, opens the channel list; on a channel, makes it a favourite |
+| **+ / - / M** | Volume and mute |
+
+To choose a monitor for full screen, use **Settings > Monitor**, which appears when there are several. The
+volume, the monitor, the window's size and whether it was full screen are kept for next time.
 
 ## Keeping the screen on
 

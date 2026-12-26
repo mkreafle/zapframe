@@ -75,11 +75,11 @@ FocusScope {
         }
     }
 
-    Rectangle { anchors.fill: parent; color: "#b0000000"; TapHandler { onTapped: kb.close(false) } }
+    Rectangle { anchors.fill: parent; color: "#b0000000"; MouseArea { anchors.fill: parent; onClicked: kb.close(false) } }
     Rectangle {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: 500; topLeftRadius: 40; topRightRadius: 40; color: Theme.container
-        TapHandler { }
+        MouseArea { anchors.fill: parent }
         Column {
             anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 18 }
             width: 1000; spacing: 8
@@ -116,12 +116,13 @@ FocusScope {
                                 color: current ? Theme.primaryInk : Theme.text
                                 font.pixelSize: 20
                             }
+                            Hover { }
                             TapHandler { onTapped: { kb.row = keyRow.index; kb.col = index; kb.press(modelData) } }
                         }
                     }
                 }
             }
-            Hints { entries: [["A", "Enter", gamepad.inUse ? "Type" : "Done"], ["X", "Backspace", "Delete"], ["☰", "Enter", "Done"], ["B", "Esc", "Cancel"]] }
+            Hints { entries: [["A", "Enter", gamepad.inUse ? "Type" : "Done", [Qt.Key_Return]], ["X", "Backspace", "Delete", [Qt.Key_Backspace]], ["☰", "Enter", "Done", [Qt.Key_Return]], ["B", "Esc", "Cancel", [Qt.Key_Escape]]] }
         }
     }
 }

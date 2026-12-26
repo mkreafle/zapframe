@@ -17,6 +17,10 @@ FocusScope {
     readonly property int selectedId: { backend.channels.count; return backend.channels.idAt(rows.currentIndex) }
     readonly property var selected: { backend.guideRevision; return backend.programmes(selectedId, cursor, cursor + 1)[0] }
 
+    property Item under: null // the mouse is on this one
+    readonly property var hovered: under?.modelData ?? null
+    readonly property var shown: hovered ?? selected
+
     function slot(t) { return Math.floor(t / 1800) * 1800 }
     function open() {
         cursor = Date.now() / 1000
@@ -25,6 +29,7 @@ FocusScope {
         rows.positionViewAtIndex(rows.currentIndex, ListView.Center)
     }
     function focusContent() { rows.forceActiveFocus() }
+    function toNow() { cursor = nowSecs; from = slot(cursor) }
     function moveTo(t) {
         cursor = Math.max(Date.now() / 1000, t)
         if (cursor >= from + span) from = slot(cursor) - span + 3600
@@ -37,18 +42,25 @@ FocusScope {
         height: 140; spacing: 6
         Label {
             width: parent.width
-            text: guide.selected?.title ?? "No guide information"
+            text: guide.shown?.title ?? "No guide information"
             color: Theme.text; font { pixelSize: 28; weight: Font.Medium }
         }
         Label {
-            text: Qt.formatDate(new Date(guide.cursor * 1000), "dddd d MMMM") + (guide.selected ? "  ·  " + Theme.span(guide.selected) : "")
+            text: Qt.formatDate(new Date((guide.hovered?.start ?? guide.cursor) * 1000), "dddd d MMMM") + (guide.shown ? "  ·  " + Theme.span(guide.shown) : "")
             color: Theme.primary; font.pixelSize: 18
         }
         Label {
             width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2
-            text: guide.selected ? [guide.selected.subtitle, guide.selected.desc].filter(t => t).join(" – ") : backend.guideStatus
+            text: guide.shown ? [guide.shown.subtitle, guide.shown.desc].filter(t => t).join(" – ") : backend.guideStatus
             color: Theme.dim; font.pixelSize: 17
         }
+    }
+    Row { // for the mouse
+        visible: desktop.active
+        x: 30; y: 122; spacing: 4
+        IconButton { icon: "chevron_left"; opacity: guide.from > guide.slot(guide.nowSecs) ? 1 : 0.3; onClicked: guide.moveTo(guide.cursor - guide.span) }
+        IconButton { icon: "history"; onClicked: guide.toNow() }
+        IconButton { icon: "chevron_right"; onClicked: guide.moveTo(guide.cursor + guide.span) }
     }
     Repeater { // half-hour marks
         model: 4
@@ -81,6 +93,8 @@ FocusScope {
             Rectangle {
                 width: guide.nameWidth - 4; height: parent.height; radius: 14
                 color: row.channelId === guide.currentId ? Theme.secondary : Theme.high
+                Hover { }
+                TapHandler { onTapped: { rows.currentIndex = row.index; guide.picked(row.channelId) } }
                 Logo { id: rowLogo; x: 8; anchors.verticalCenter: parent.verticalCenter; width: 44; height: 44; source: row.logo; number: row.num }
                 Label {
                     anchors { left: rowLogo.right; leftMargin: 10; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
@@ -110,6 +124,9 @@ FocusScope {
                             text: (modelData.start < guide.from ? "◂ " : "") + modelData.title
                             color: chosen && rows.activeFocus ? Theme.primaryInk : airing ? Theme.secondaryInk : Theme.dim; font.pixelSize: 17
                         }
+                        Hover {
+                            onHoveredChanged: if (hovered) guide.under = parent; else if (guide.under === parent) guide.under = null
+                        }
                         TapHandler { onTapped: { rows.currentIndex = row.index; guide.cursor = Math.max(begin, guide.nowSecs); guide.picked(row.channelId) } }
                     }
                 }
@@ -129,11 +146,12 @@ FocusScope {
             else if (e.key === Qt.Key_BracketLeft) guide.moveTo(guide.cursor - guide.span)
             else if (e.key === Qt.Key_PageDown) currentIndex = Math.min(count - 1, currentIndex + 7)
             else if (e.key === Qt.Key_PageUp) currentIndex = Math.max(0, currentIndex - 7)
-            else if (e.key === Qt.Key_Home) { guide.cursor = guide.nowSecs; guide.from = guide.slot(guide.cursor) }
+            else if (e.key === Qt.Key_Home) guide.toNow()
             else if (e.key === Qt.Key_F) { if (!e.isAutoRepeat) backend.toggleFavourite(guide.selectedId) }
             else e.accepted = false
         }
     }
+    ScrollHandle { view: rows }
     Rectangle { // the present moment
         visible: guide.nowSecs >= guide.from && guide.nowSecs < guide.from + guide.span
         x: guide.nameWidth + (guide.nowSecs - guide.from) / guide.span * guide.gridWidth

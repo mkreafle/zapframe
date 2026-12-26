@@ -12,6 +12,7 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 | `src/player` | mpv, reconnecting, stall detection |
 | `src/keepawake` | Holds off dimming and sleep |
 | `src/headset` | Notices when a Steam Frame is taken off |
+| `src/desktop` | Windows and monitors on a normal desktop |
 | `src/gamepad` | Turns controller input into key events |
 | `qml/` | The interface; colours and sizes are in `Theme.qml` |
 | `tests/` | Unit tests, also run by the Flatpak build |
@@ -31,6 +32,15 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
   software. The device is not in the default permissions because that needs `--device=all`.
 - **Playlists are untrusted.** mpv can open local files and devices by address, so `src/m3u.cpp` only lets
   streaming schemes through. Channel ids are a hash of the guide id and name, because addresses change.
+- **Button labels.** QML names buttons as on the Deck and looks them up in `gamepad.glyphs`. Steam's virtual
+  controller claims to be an Xbox one, so anything from Valve keeps the Deck's labels unless Steam's
+  `virtualgamepadinfo.txt` names another controller. The Flatpak may read that one file.
+- **Desktop extras.** `desktop.active` is false in Game Mode and on the Frame. Check it before adding
+  anything for the mouse, so the controller interface stays the same.
+- **Changing monitor.** Wayland only takes one along with a full screen request, and Qt only passes it on for
+  a hidden window, so `src/desktop.cpp` hides the window first. Playback carries on.
+- **Clicks.** `TapHandler` lets a tap through to whatever is underneath. Put a `MouseArea` at the bottom of
+  anything that floats over something clickable.
 - **moc.** Raw strings that hold web addresses make it skip the test class. Use `json()` in the tests.
 - **Controllers in Game Mode.** SDL hides Steam's virtual controller unless
   `SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1`. Zapper sets it.
@@ -50,6 +60,7 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 
 | Variable | Value |
 |---|---|
+| `ZAPPER_TEST_PAD_ID` | Vendor and product the test controller claims, such as `054c:0ce6` for a PS5 one |
 | `ZAPPER_TEST_PAD` | A file of SDL button names, one per line, with `wait <ms>` for pauses. `righty+` or `righty-` pushes an axis; a number after a name holds it that many ms |
 | `ZAPPER_DEBUG` | Any value: print mpv's verbose log. It can contain stream addresses, which include your login |
 | `ZAPPER_TEST_SENSOR` | A file holding a proximity reading, used in place of the headset's sensor. Also turns on the Steam Frame's one-handed controls |

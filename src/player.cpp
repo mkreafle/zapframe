@@ -403,3 +403,13 @@ void Player::setHardwareDecoding(bool on)
     mpv_set_property_string(m_mpv.get(), "hwdec", on ? hardwareDecoders() : "no");
     emit optionsChanged();
 }
+
+void Player::setVolume(int percent)
+{
+    if (m_volume == percent)
+        return;
+    m_volume = percent;
+    double volume = percent;
+    mpv_set_property(m_mpv.get(), "volume", MPV_FORMAT_DOUBLE, &volume);
+    emit optionsChanged();
+}

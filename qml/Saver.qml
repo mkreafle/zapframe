@@ -8,6 +8,7 @@ Rectangle {
     property string message
     property int tick: 0
     color: "black"
+    HoverHandler { enabled: saver.active && desktop.active; cursorShape: Qt.BlankCursor }
     opacity: active ? 1 : 0
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: saver.active ? 1200 : 150 } }

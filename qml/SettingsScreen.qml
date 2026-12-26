@@ -7,16 +7,25 @@ FocusScope {
     signal leaveLeft
     signal editAccount
     signal editPlaylist
+    signal toggleFullScreen
+    signal monitorChosen
+    property bool fullScreen
     property Item keyboard
 
     // kind: switch, choice or action
     readonly property bool tuner: backend.source === "hdhr"
     readonly property int sourceAt: backend.sources.findIndex(s => s.id === backend.source)
+    // First is no preference. One that was picked but is unplugged counts as that, and is remembered.
+    readonly property var monitors: [{ name: "", info: "Full screen opens on the monitor the window is on." }].concat(desktop.monitors)
+    readonly property int monitorAt: Math.max(0, monitors.findIndex(m => m.name === backend.monitor))
     readonly property var items: [
         ...(backend.sources.length > 1 ? [{ key: "source", kind: "choice", name: "TV Source", options: backend.sources.map(s => s.name), at: sourceAt,
             note: tuner ? "Watching " + backend.tunerInfo + "." : "Each source has its own favourites and recent channels." }] : []),
         { key: "awake", kind: "switch", name: "Keep Screen On", on: backend.keepAwake, note: "Stops dimming and sleep while TV plays.\n" + (headset.worn ? keepAwake.status : "The headset is off, so it may sleep.") },
         { key: "resume", kind: "switch", name: "Start with Last Channel", on: backend.resumeLast, note: "Goes straight to TV when the app opens." },
+        ...(desktop.active ? [{ key: "full", kind: "switch", name: "Full Screen", on: fullScreen, note: "F11 or a double-click on the picture does the same. The window's size is remembered." }] : []),
+        ...(desktop.active && desktop.monitors.length > 1 ? [{ key: "monitor", kind: "choice", name: "Monitor", options: monitors.map(m => m.name || "Any"), at: monitorAt,
+            note: (monitorAt ? "Full screen uses this one: " + monitors[monitorAt].info + "." : monitors[0].info) }] : []),
         { key: "hw", kind: "switch", name: "Hardware Decoding", on: backend.hardwareDecoding, note: "Saves battery. Turn off if the picture is garbled." + (streamInfo ? "\nNow playing: " + streamInfo : "") },
         ...(backend.source !== "iptv" ? [] : [{ key: "format", kind: "choice", name: "Stream Format", options: ["MPEG-TS", "HLS"], at: backend.format === "ts" ? 0 : 1, note: "MPEG-TS starts faster. The other one is tried automatically if a channel keeps failing. Applies from the next channel change." }]),
         { key: "refresh", kind: "action", name: backend.busy ? "Refreshing…" : "Refresh Channels and Guide", note: (backend.error || backend.guideStatus) + "\nVersion " + backend.version },
@@ -32,6 +41,8 @@ FocusScope {
         else if (key === "playlist") editPlaylist()
         else if (key === "unlist") backend.removePlaylist()
         else if (key === "tuner") keyboard.open("HDHomeRun address", "", false, null, (ok, text) => { if (ok) backend.addTuner(text); focusContent() })
+        else if (key === "full") toggleFullScreen()
+        else if (key === "monitor") { backend.monitor = monitors[(monitorAt + (by ?? 1) + monitors.length) % monitors.length].name; monitorChosen() }
         else if (key === "awake") backend.keepAwake = !backend.keepAwake
         else if (key === "resume") backend.resumeLast = !backend.resumeLast
         else if (key === "hw") backend.hardwareDecoding = !backend.hardwareDecoding
@@ -78,6 +89,8 @@ FocusScope {
                 }
             }
             Row { // segmented buttons
+                id: segments
+                readonly property real each: Math.min(172, 780 / (entry.options?.length ?? 1))
                 visible: entry.kind === "choice"
                 anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
                 spacing: -1
@@ -87,7 +100,7 @@ FocusScope {
                         required property string modelData
                         required property int index
                         readonly property bool on: entry.at === index
-                        width: 172; height: 46
+                        width: segments.each; height: 46
                         topLeftRadius: index ? 0 : 23; bottomLeftRadius: topLeftRadius
                         topRightRadius: index === entry.options.length - 1 ? 23 : 0; bottomRightRadius: topRightRadius
                         color: on ? Theme.secondary : "transparent"
@@ -100,7 +113,15 @@ FocusScope {
                     }
                 }
             }
-            TapHandler { onTapped: { list.currentIndex = index; list.forceActiveFocus(); settings.activate(entry.key) } }
+            Hover { }
+            TapHandler {
+                onTapped: p => {
+                    list.currentIndex = index; list.forceActiveFocus()
+                    const at = entry.kind === "choice" ? Math.floor((p.position.x - segments.x) / (segments.each - 1)) : -1
+                    if (at < 0 || at >= entry.options.length) settings.activate(entry.key)
+                    else if (at !== entry.at) settings.activate(entry.key, at - entry.at)
+                }
+            }
         }
         Keys.onPressed: e => {
             const item = settings.items[currentIndex]
@@ -112,6 +133,7 @@ FocusScope {
             else e.accepted = false
         }
     }
+    ScrollHandle { view: list }
     Label {
         id: note
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 26 }

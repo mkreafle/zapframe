@@ -23,6 +23,7 @@ public:
     bool active() const { return m_active; }
     void setActive(bool active);
     QString status() const;
+    bool gamescope() const { return m_display; }
 
 signals:
     void changed();

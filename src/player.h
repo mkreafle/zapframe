@@ -22,6 +22,7 @@ class Player : public QQuickFramebufferObject
     Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY tracksChanged)
     Q_PROPERTY(QString streamInfo READ streamInfo NOTIFY tracksChanged)
     Q_PROPERTY(bool hardwareDecoding MEMBER m_hardwareDecoding WRITE setHardwareDecoding NOTIFY optionsChanged)
+    Q_PROPERTY(int volume MEMBER m_volume WRITE setVolume NOTIFY optionsChanged) // percent
     Q_PROPERTY(int pictureMode READ pictureMode WRITE setPictureMode NOTIFY optionsChanged)
 public:
     enum State { Stopped, Loading, Playing, Buffering, Reconnecting, Failed };
@@ -41,6 +42,7 @@ public:
     void setPictureMode(int mode); // 0 fit, 1 zoom, 2 stretch
     void setHardwareDecoding(bool on);
     void setAway(bool away);
+    void setVolume(int percent);
 
     // alternate is the same channel in the other container; used when the first keeps failing.
     Q_INVOKABLE void play(const QUrl &url, const QUrl &alternate, const QString &userAgent = {}, const QString &referrer = {});
@@ -76,5 +78,6 @@ private:
     QVariantList m_audio, m_subs;
     QString m_info;
     int m_pictureMode = 0;
+    int m_volume = 100;
     bool m_hardwareDecoding = true;
 };

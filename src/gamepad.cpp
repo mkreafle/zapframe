@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QDir>
 #include <QFile>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -12,8 +13,25 @@ namespace {
 constexpr int kFirstRepeat = 380, kRepeat = 95; // ms
 constexpr int kStick = 18000, kTrigger = 12000;
 
-int keyFor(int button)
+// The four face buttons go by what is printed on them, because Nintendo has A and B, and X and Y, the
+// other way round. Steam already swaps those on its virtual controller.
+int faceButton(unsigned pad, int button)
 {
+    SDL_Gamepad *gamepad = SDL_GetGamepadFromID(pad);
+    if (!gamepad || SDL_GetGamepadSteamHandle(gamepad))
+        return button;
+    switch (SDL_GetGamepadButtonLabel(gamepad, SDL_GamepadButton(button))) {
+    case SDL_GAMEPAD_BUTTON_LABEL_A: return SDL_GAMEPAD_BUTTON_SOUTH;
+    case SDL_GAMEPAD_BUTTON_LABEL_B: return SDL_GAMEPAD_BUTTON_EAST;
+    case SDL_GAMEPAD_BUTTON_LABEL_X: return SDL_GAMEPAD_BUTTON_WEST;
+    case SDL_GAMEPAD_BUTTON_LABEL_Y: return SDL_GAMEPAD_BUTTON_NORTH;
+    default: return button;
+    }
+}
+
+int keyFor(unsigned pad, int button)
+{
+    button = faceButton(pad, button);
     switch (button) {
     case SDL_GAMEPAD_BUTTON_DPAD_UP: return Qt::Key_Up;
     case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return Qt::Key_Down;
@@ -38,7 +56,7 @@ bool repeats(int key)
 }
 }
 
-Gamepad::Gamepad(bool oneHanded, QObject *parent) : QObject(parent), m_oneHanded(oneHanded)
+Gamepad::Gamepad(bool oneHanded, bool mouse, QObject *parent) : QObject(parent), m_oneHanded(oneHanded), m_mouse(mouse)
 {
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     // SDL has no window of its own here, so it would otherwise discard everything as unfocused.
@@ -46,6 +64,9 @@ Gamepad::Gamepad(bool oneHanded, QObject *parent) : QObject(parent), m_oneHanded
     // SDL hides Steam's virtual controller unless Steam started the app with this set. In the Flatpak
     // that controller is the only one visible in Game Mode, so always accept it.
     SDL_SetHint("SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD", "1");
+    // Steam says here which real controller is behind its virtual one. SDL reads it.
+    if (!qEnvironmentVariableIsSet("SteamVirtualGamepadInfo"))
+        qputenv("SteamVirtualGamepadInfo", (QDir::homePath() + "/.local/share/Steam/config/virtualgamepadinfo.txt").toUtf8());
     m_ok = SDL_Init(SDL_INIT_GAMEPAD);
     if (!m_ok) {
         qWarning() << "Controller support unavailable:" << SDL_GetError();
@@ -58,6 +79,9 @@ Gamepad::Gamepad(bool oneHanded, QObject *parent) : QObject(parent), m_oneHanded
         desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
         desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
         desc.name = "Zapper test pad";
+        const QStringList id = qEnvironmentVariable("ZAPPER_TEST_PAD_ID").split(u':');
+        desc.vendor_id = id.value(0).toUShort(nullptr, 16);
+        desc.product_id = id.value(1).toUShort(nullptr, 16);
         m_virtualId = SDL_AttachVirtualJoystick(&desc);
     }
     m_clock.start();
@@ -82,7 +106,21 @@ bool Gamepad::eventFilter(QObject *object, QEvent *event)
         if (!m_sending)
             setInUse(false);
         break;
+    case QEvent::MouseMove: {
+        // Also sent when something moves under a pointer that is still.
+        const QPointF at = static_cast<QMouseEvent *>(event)->globalPosition();
+        if (m_mouse && object->isWindowType() && at != m_pointer) {
+            m_pointer = at;
+            setInUse(false);
+            emit activity();
+        }
+        return false;
+    }
     case QEvent::MouseButtonPress:
+    case QEvent::Wheel:
+        if (m_mouse)
+            setInUse(false);
+        break;
     case QEvent::TouchBegin:
         break;
     default:
@@ -101,6 +139,65 @@ void Gamepad::setInUse(bool inUse)
         m_inUse = inUse;
         emit inUseChanged();
     }
+}
+
+Gamepad::Labels Gamepad::labelsOf(unsigned pad)
+{
+    SDL_Gamepad *gamepad = SDL_GetGamepadFromID(pad);
+    // Steam's virtual controller claims to be an Xbox one, but on a Deck or Frame it isn't.
+    if (!gamepad || SDL_GetGamepadVendor(gamepad) == 0x28de)
+        return Steam;
+    switch (SDL_GetGamepadType(gamepad)) {
+    case SDL_GAMEPAD_TYPE_XBOX360: return Xbox360;
+    case SDL_GAMEPAD_TYPE_XBOXONE: return Xbox;
+    case SDL_GAMEPAD_TYPE_PS3: return PlayStation3;
+    case SDL_GAMEPAD_TYPE_PS4: return PlayStation4;
+    case SDL_GAMEPAD_TYPE_PS5: return PlayStation5;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return Nintendo;
+    default: return Steam;
+    }
+}
+
+void Gamepad::setLabels(Labels labels)
+{
+    if (m_labels != labels) {
+        m_labels = labels;
+        emit glyphsChanged();
+    }
+}
+
+QVariantMap Gamepad::glyphs() const // only what differs from the Deck's
+{
+    switch (m_labels) {
+    case Steam: break;
+    case Xbox360:
+    case Xbox: {
+        QVariantMap map{{"L1", "LB"}, {"R1", "RB"}, {"L2", "LT"}, {"R2", "RT"}};
+        if (m_labels == Xbox360)
+            map["☰"] = "Start";
+        return map;
+    }
+    case PlayStation3:
+    case PlayStation4:
+    case PlayStation5: { // these are drawn, see Hints.qml
+        QVariantMap map{{"A", "ps_cross"}, {"B", "ps_circle"}, {"X", "ps_square"}, {"Y", "ps_triangle"}};
+        if (m_labels != PlayStation5)
+            map["☰"] = m_labels == PlayStation4 ? "OPTIONS" : "Start";
+        return map;
+    }
+    case Nintendo: return {{"L1", "L"}, {"R1", "R"}, {"L2", "ZL"}, {"R2", "ZR"}, {"☰", "+"}};
+    }
+    return {};
+}
+
+QVariantMap Gamepad::words() const
+{
+    if (m_labels == PlayStation3 || m_labels == PlayStation4 || m_labels == PlayStation5)
+        return {{"A", "Cross"}, {"X", "Square"}};
+    return {};
 }
 
 void Gamepad::poll()
@@ -144,7 +241,8 @@ void Gamepad::poll()
         switch (e.type) {
         case SDL_EVENT_GAMEPAD_ADDED:
             if (SDL_Gamepad *pad = SDL_OpenGamepad(e.gdevice.which)) {
-                qInfo() << "Controller connected:" << SDL_GetGamepadName(pad);
+                setLabels(labelsOf(e.gdevice.which));
+                qInfo() << "Controller connected:" << SDL_GetGamepadName(pad) << "labels" << m_labels;
                 setInUse(true);
             }
             break;
@@ -155,14 +253,16 @@ void Gamepad::poll()
             m_axisKey.clear();
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-            if (const int key = keyFor(e.gbutton.button))
+            m_pad = e.gbutton.which;
+            if (const int key = keyFor(e.gbutton.which, e.gbutton.button))
                 press(key);
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
-            if (const int key = keyFor(e.gbutton.button))
+            if (const int key = keyFor(e.gbutton.which, e.gbutton.button))
                 releaseKey(key);
             break;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            m_pad = e.gaxis.which;
             onAxis(e.gaxis.axis, e.gaxis.value);
             break;
         }
@@ -215,6 +315,7 @@ void Gamepad::press(int key)
     if (m_held.contains(key))
         return;
     m_held.insert(key, {m_clock.elapsed() + kFirstRepeat});
+    setLabels(labelsOf(m_pad));
     setInUse(true);
     send(key, true, false);
 }
@@ -223,6 +324,12 @@ void Gamepad::releaseKey(int key)
 {
     if (m_held.remove(key))
         send(key, false, false);
+}
+
+void Gamepad::tap(int key)
+{
+    send(key, true, false);
+    send(key, false, false);
 }
 
 void Gamepad::send(int key, bool down, bool repeat)
