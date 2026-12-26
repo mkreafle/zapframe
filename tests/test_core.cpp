@@ -1,6 +1,7 @@
 #include "epg.h"
 #include "hdhr.h"
 #include "headset.h"
+#include "m3u.h"
 #include "xtream.h"
 #include <QtTest>
 
@@ -99,6 +100,60 @@ private slots:
         QCOMPARE(j.guide.value("10").value(0).subtitle, "E");
         QVERIFY(Hdhr::streamProblem("805 All Tuners In Use", 3).contains("3"));
         QVERIFY(Hdhr::streamProblem("", 3).isEmpty());
+    }
+    void playlist()
+    {
+        const auto p = M3u::parse("\xef\xbb\xbf#EXTM3U url-tvg=\"http://g/a.xml, http://g/b.xml\"\r\n"
+            "#EXTINF:-1 tvg-id=\"b\" tvg-chno=\"5.1\" tvg-logo=\"http://l/b\" group-title=\"News;UK\",5.1 News, World\r\n"
+            "#EXTVLCOPT:http-user-agent=Agent 1\r\n"
+            "http://s/b?token=1\r\n"
+            "#EXTINF:-1 channel-id=a channel-number=\"2\" tvg-name=\"A, B\",\n"
+            "#EXTGRP:Sport\n"
+            "rel/a.ts|User-Agent=X%20Y&Referer=http://r/\n"
+            "#EXTINF:-1 tvg-chno=\"3\",Film\nhttp://s/movie/u/p/1.mkv\n"
+            "#EXTINF:-1 tvg-chno=\"4\",Sneaky\nfile:///etc/passwd\n"
+            "#EXTINF:-1 tvg-chno=\"4\",Sneaky\nav://v4l2:/dev/video0\n", QUrl("http://h/dir/list.m3u"));
+        QVERIFY(p.valid);
+        QCOMPARE(p.guideUrl, "http://g/a.xml");
+        QCOMPARE(p.channels.size(), 2);
+        const Channel a = p.channels[0], b = p.channels[1]; // sorted by number
+        QCOMPARE(a.name, "A, B");
+        QCOMPARE(a.url, "http://h/dir/rel/a.ts");
+        QCOMPARE(a.userAgent, "X Y");
+        QCOMPARE(a.referrer, "http://r/");
+        QCOMPARE(a.epgId, "a");
+        QCOMPARE(b.name, "News, World");
+        QCOMPARE(b.number, "5.1");
+        QCOMPARE(b.userAgent, "Agent 1");
+        QCOMPARE(b.categories, QStringList({"group:News", "group:UK"}));
+        QCOMPARE(p.categories.size(), 3);
+    }
+    void playlistIdsAreStable()
+    {
+        const QByteArray one = "#EXTM3U\n#EXTINF:-1,A\nhttp://s/1?t=1\n#EXTINF:-1,A\nhttp://s/2\n";
+        const auto p = M3u::parse(one, {}), q = M3u::parse(QByteArray(one).replace("t=1", "t=2"), {});
+        QCOMPARE(p.channels.size(), 2);
+        QCOMPARE(p.channels[0].id, q.channels[0].id); // a new token is still the same channel
+        QVERIFY(p.channels[0].id != p.channels[1].id && p.channels[0].id > 0);
+        QCOMPARE(p.channels[1].number, "2"); // counted when the list has no numbers
+    }
+    void notAPlaylist()
+    {
+        QVERIFY(!M3u::parse("<html>Sign in</html>", {}).valid);
+        QVERIFY(!M3u::parse("", {}).valid);
+        QCOMPARE(M3u::parse("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nseg1.ts\n", QUrl("http://s/live.m3u8")).channels.value(0).url, "http://s/live.m3u8");
+        QCOMPARE(M3u::candidates("h/list.m3u").size(), 2);
+        QCOMPARE(M3u::candidates("http://h/list.m3u").size(), 1);
+        QVERIFY(M3u::candidates("file:///etc/passwd").isEmpty());
+        QVERIFY(M3u::candidates(" ").isEmpty());
+    }
+    void guideNames()
+    {
+        const auto l = Epg::parseListing("<tv><channel id='x1'><display-name>BBC One</display-name><icon src='http://l'/></channel>"
+            "<programme start='20261225210000 +0000' channel='x1'><title>T</title></programme></tv>");
+        QCOMPARE(l.names.value(Epg::nameKey("bbc-one")), "x1");
+        QCOMPARE(l.logos.value("x1"), "http://l");
+        QCOMPARE(l.guide.value("x1").size(), 1);
     }
     void headsetGrace()
     {

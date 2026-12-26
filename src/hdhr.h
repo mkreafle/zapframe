@@ -9,10 +9,6 @@ struct Device {
     int tuners = 0;
     bool isValid() const { return !baseUrl.isEmpty(); }
 };
-struct Listing {
-    Guide guide;                  // keyed by channel number
-    QHash<QString, QString> logos; // channel number -> picture
-};
 
 constexpr quint16 kPort = 65001;
 QByteArray discoverRequest();
@@ -22,6 +18,6 @@ Device parseDevice(const QByteArray &json, const QString &baseUrl);
 int channelId(const QString &number); // "5.1" and "51" stay apart; 0 if invalid
 QList<Channel> parseLineup(const QByteArray &json);
 QUrl guideUrl(const Device &d, bool full); // full is XMLTV for days ahead, otherwise JSON for hours
-Listing parseGuide(const QByteArray &data); // either of the two
+Listing parseGuide(const QByteArray &data); // either of the two, keyed by channel number
 QString streamProblem(const QByteArray &errorHeader, int tuners);
 }

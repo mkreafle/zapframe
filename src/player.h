@@ -43,7 +43,7 @@ public:
     void setAway(bool away);
 
     // alternate is the same channel in the other container; used when the first keeps failing.
-    Q_INVOKABLE void play(const QUrl &url, const QUrl &alternate);
+    Q_INVOKABLE void play(const QUrl &url, const QUrl &alternate, const QString &userAgent = {}, const QString &referrer = {});
     Q_INVOKABLE void stop();
     Q_INVOKABLE void retry();
     Q_INVOKABLE void selectTrack(const QString &type, int id); // "audio" or "sub"; id 0 turns it off

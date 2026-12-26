@@ -12,8 +12,12 @@ one, not keyboard and mouse. The terminal output says "Controller connected" whe
 channels work, the server is probably sending nothing for that one. Settings > Stream Format switches
 between MPEG-TS and HLS.
 
+**A playlist is refused.** "There is no M3U playlist at that address" usually means the server answered with
+a web page, such as a sign-in. Open the address in a browser: it should download a file starting with
+`#EXTM3U`. Playlists with films only have no live channels to show.
+
 **No HDHomeRun is found.** It must be on the same network, not a guest network or behind a VPN. If its web
-page opens in a browser, type the same address under Settings > TV Source > HDHomeRun. A firewall can
+page opens in a browser, type the same address under Settings > Add an HDHomeRun. A firewall can
 block the search but not the typed address.
 
 **The picture is broken or stutters.** Turn off Settings > Hardware Decoding. The options panel (Menu

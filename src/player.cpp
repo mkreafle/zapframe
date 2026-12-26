@@ -174,8 +174,10 @@ void Player::setState(State state)
     emit stateChanged();
 }
 
-void Player::play(const QUrl &url, const QUrl &alternate)
+void Player::play(const QUrl &url, const QUrl &alternate, const QString &userAgent, const QString &referrer)
 {
+    mpv_set_property_string(m_mpv.get(), "user-agent", userAgent.isEmpty() ? "Zapper/" APP_VERSION : userAgent.toUtf8().constData());
+    mpv_set_property_string(m_mpv.get(), "referrer", referrer.toUtf8().constData());
     m_url = url;
     m_alternate = alternate;
     m_attempt = 0;

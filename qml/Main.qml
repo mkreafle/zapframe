@@ -51,7 +51,7 @@ Window {
     Shortcut { sequences: ["Ctrl+Q"]; onActivated: Qt.quit() }
     Shortcut { sequences: ["F11"]; onActivated: root.visibility = root.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
 
-    Timer { id: zapTimer; onTriggered: { player.play(backend.streamUrl(root.currentId, false), backend.streamUrl(root.currentId, true)); backend.markWatched(root.currentId) } }
+    Timer { id: zapTimer; onTriggered: { player.play(backend.streamUrl(root.currentId, false), backend.streamUrl(root.currentId, true), backend.userAgent(root.currentId), backend.referrer(root.currentId)); backend.markWatched(root.currentId) } }
     // Burn-in protection. Without a moving picture the screen saver takes over; with one, a menu that
     // was left open gives way to it.
     readonly property bool moving: player.state === Player.Playing
@@ -189,6 +189,7 @@ Window {
                             streamInfo: player.streamInfo
                             onLeaveLeft: rail.forceActiveFocus()
                             onEditAccount: root.show("login")
+                            onEditPlaylist: { root.show("login"); login.load(true) }
                             keyboard: keyboard
                         }
                         LoginScreen {

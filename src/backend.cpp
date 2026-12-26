@@ -20,8 +20,10 @@ Backend::Backend(QObject *parent) : QObject(parent)
     m_tuner.id = m_settings.value("tuner/id").toString();
     m_tuner.name = m_settings.value("tuner/name").toString();
     m_tuner.tuners = m_settings.value("tuner/count").toInt();
-    const bool tuner = hasTuner() && (!hasAccount() || m_settings.value("source").toString() == u"hdhr");
-    enterSource(tuner ? QStringLiteral("hdhr") : QStringLiteral("iptv"));
+    m_playlistUrl = m_settings.value("playlist/url").toString();
+    m_playlistEpg = m_settings.value("playlist/epgUrl").toString();
+    const QString last = m_settings.value("source").toString();
+    enterSource(has(last) ? last : hasSource() ? sources().first().toMap().value("id").toString() : QStringLiteral("iptv"));
 
     m_clock.callOnTimeout(this, [this] { m_channels.refreshNow(); });
     m_clock.start(30s);
@@ -38,7 +40,35 @@ Backend::Backend(QObject *parent) : QObject(parent)
 
 QByteArray Backend::key(const char *name) const
 {
-    return onTuner() ? QByteArray("tuner/") + name : QByteArray(name);
+    return (onTuner() ? "tuner/" : m_source == u"m3u" ? "playlist/" : "") + QByteArray(name);
+}
+
+bool Backend::has(const QString &source) const
+{
+    return source == u"hdhr" ? hasTuner() : source == u"m3u" ? hasPlaylist() : source == u"iptv" && hasAccount();
+}
+
+QVariantList Backend::sources() const
+{
+    QVariantList out;
+    for (const auto &[id, name] : {std::pair{"iptv", "IPTV"}, {"m3u", "Playlist"}, {"hdhr", "HDHomeRun"}})
+        if (has(QString::fromLatin1(id)))
+            out << QVariantMap{{"id", id}, {"name", name}};
+    return out;
+}
+
+void Backend::leaveSource()
+{
+    ++m_session;
+    clearChannels();
+    if (hasSource())
+        setSource(sources().first().toMap().value("id").toString());
+}
+
+void Backend::saveSettings()
+{
+    m_settings.sync();
+    QFile::setPermissions(m_settings.fileName(), QFile::ReadOwner | QFile::WriteOwner); // it holds logins
 }
 
 void Backend::enterSource(const QString &source)
@@ -57,7 +87,6 @@ void Backend::clearChannels()
     m_channels.setChannels({});
     m_channels.setGuide({});
     m_categories.clear();
-    m_logos.clear();
     m_guideStatus.clear();
     m_haveGuide = false;
     ++m_guideRevision;
@@ -70,7 +99,7 @@ void Backend::clearChannels()
 
 void Backend::setSource(const QString &source)
 {
-    if (source == m_source || !(source == u"hdhr" ? hasTuner() : hasAccount()))
+    if (source == m_source || !has(source))
         return;
     ++m_session;
     clearChannels();
@@ -249,8 +278,7 @@ void Backend::login(const QString &server, const QString &user, const QString &p
         m_settings.setValue("account/user", a.user);
         m_settings.setValue("account/password", a.password);
         m_settings.setValue("account/epgUrl", a.epgUrl);
-        m_settings.sync();
-        QFile::setPermissions(m_settings.fileName(), QFile::ReadOwner | QFile::WriteOwner);
+        saveSettings();
         QFile::remove(guideCachePath());
         emit accountChanged();
         emit sourceChanged();
@@ -262,20 +290,110 @@ void Backend::logout()
 {
     m_account = {};
     m_settings.remove("account");
-    m_settings.sync();
-    if (!onTuner()) {
-        ++m_session;
+    saveSettings();
+    if (m_source == u"iptv") {
         QFile::remove(guideCachePath());
-        clearChannels();
-        if (hasTuner())
-            setSource(QStringLiteral("hdhr"));
+        leaveSource();
     }
     emit accountChanged();
 }
 
+void Backend::openPlaylist(const QString &address, const QString &epgUrl)
+{
+    const QList<QUrl> addresses = M3u::candidates(address);
+    if (addresses.isEmpty())
+        return setError(QStringLiteral("Enter the playlist's address, such as https://example.com/list.m3u"));
+    if (!epgUrl.trimmed().isEmpty() && M3u::candidates(epgUrl).isEmpty())
+        return setError(QStringLiteral("That guide address doesn't look right."));
+    ++m_session;
+    setError({});
+    setBusy(true);
+    tryPlaylist(addresses, epgUrl.trimmed());
+}
+
+void Backend::tryPlaylist(QList<QUrl> addresses, const QString &epgUrl)
+{
+    const QUrl url = addresses.takeFirst();
+    get(url, [this, url, epgUrl](const QByteArray &data) {
+        readPlaylist(data, url, [this, url, epgUrl](const M3u::Playlist &playlist) {
+            if (const QString problem = playlistProblem(playlist); !problem.isEmpty()) {
+                setBusy(false);
+                return setError(problem);
+            }
+            const QString address = url.toString(QUrl::FullyEncoded);
+            if (address != m_playlistUrl) { // another list, other channels
+                m_settings.remove("playlist/favourites");
+                m_settings.remove("playlist/recent");
+            }
+            m_playlistUrl = address;
+            m_playlistEpg = epgUrl;
+            clearChannels();
+            enterSource(QStringLiteral("m3u"));
+            m_settings.setValue("source", m_source);
+            m_settings.setValue("playlist/url", m_playlistUrl);
+            m_settings.setValue("playlist/epgUrl", m_playlistEpg);
+            saveSettings();
+            QFile::remove(guideCachePath());
+            emit accountChanged();
+            emit sourceChanged();
+            usePlaylist(playlist);
+            m_guideTimer.start();
+        });
+    }, [this, addresses, epgUrl](const QString &why) {
+        if (!addresses.isEmpty())
+            return tryPlaylist(addresses, epgUrl); // typed without http or https
+        setBusy(false);
+        setError(why);
+    });
+}
+
+void Backend::removePlaylist()
+{
+    m_playlistUrl.clear();
+    m_playlistEpg.clear();
+    m_playlistGuide.clear();
+    m_settings.remove("playlist");
+    saveSettings();
+    if (m_source == u"m3u") {
+        QFile::remove(guideCachePath());
+        leaveSource();
+    }
+    emit accountChanged();
+}
+
+// Providers' lists can run to tens of megabytes, so they are read off the main thread.
+void Backend::readPlaylist(const QByteArray &data, const QUrl &base, std::function<void(const M3u::Playlist &)> done)
+{
+    using Watcher = QFutureWatcher<M3u::Playlist>;
+    auto *watcher = new Watcher(this);
+    connect(watcher, &Watcher::finished, this, [this, watcher, done, session = m_session] {
+        watcher->deleteLater();
+        if (session == m_session)
+            done(watcher->result());
+    });
+    watcher->setFuture(QtConcurrent::run([data, base] { return M3u::parse(Epg::gunzip(data), base); }));
+}
+
+QString Backend::playlistProblem(const M3u::Playlist &playlist)
+{
+    return !playlist.valid ? QStringLiteral("There is no M3U playlist at that address.")
+        : playlist.channels.isEmpty() ? QStringLiteral("That playlist has no live channels.") : QString();
+}
+
+void Backend::usePlaylist(const M3u::Playlist &playlist)
+{
+    m_playlistGuide = playlist.guideUrl;
+    m_categories.clear();
+    for (const Category &c : playlist.categories)
+        m_categories << QVariantMap{{"id", c.id}, {"name", c.name}};
+    emit categoriesChanged();
+    setChannels(playlist.channels, playlistProblem(playlist));
+    loadGuide();
+}
+
 void Backend::reload()
 {
-    if (!(onTuner() ? hasTuner() : hasAccount()))
+    if (!has(m_source))
         return;
     ++m_session;
     setError({});
@@ -284,8 +402,8 @@ void Backend::reload()
     if (!m_haveGuide && cache.open(QFile::ReadOnly))
         applyGuide(cache.readAll(), true);
     loadChannels();
-    if (!onTuner())
-        loadGuide(); // the tuner's needs its key first
+    if (m_source != u"m3u")
+        loadGuide(); // a playlist may name its guide, so that one waits
     m_guideTimer.start();
 }
 
@@ -295,7 +413,6 @@ void Backend::setChannels(const QList<Channel> &channels, const QString &ifEmpty
     if (channels.isEmpty())
         return setError(ifEmpty);
     m_channels.setChannels(channels);
-    m_channels.setLogos(m_logos);
     emit ready();
 }
 
@@ -323,7 +440,19 @@ void Backend::loadChannels()
             emit categoriesChanged();
             setChannels(list, QStringLiteral("The HDHomeRun has no channels. Run a channel scan on its own web page first."));
         }, unreachable);
-        loadGuide();
+        return;
+    }
+    if (m_source == u"m3u") {
+        const QUrl url(m_playlistUrl);
+        get(url, [this, url](const QByteArray &data) {
+            readPlaylist(data, url, [this](const M3u::Playlist &playlist) {
+                if (const QString problem = playlistProblem(playlist); !problem.isEmpty()) {
+                    setBusy(false);
+                    return setError(problem);
+                }
+                usePlaylist(playlist);
+            });
+        }, failed);
         return;
     }
     get(Xtream::apiUrl(m_account, "get_live_categories"), [this](const QByteArray &data) {
@@ -354,7 +483,17 @@ void Backend::loadGuide()
         }, [this](const QString &) { guideFailed(); });
         return;
     }
-    get(Xtream::epgUrl(m_account), [this](const QByteArray &data) { applyGuide(data, false); },
+    QUrl url = Xtream::epgUrl(m_account);
+    if (m_source == u"m3u") {
+        const QList<QUrl> own = M3u::candidates(m_playlistEpg.isEmpty() ? m_playlistGuide : m_playlistEpg);
+        if (own.isEmpty()) {
+            m_guideStatus = QStringLiteral("This playlist has no guide");
+            emit guideChanged();
+            return;
+        }
+        url = own.first();
+    }
+    get(url, [this](const QByteArray &data) { applyGuide(data, false); },
         [this](const QString &) { guideFailed(); });
 }
 
@@ -378,27 +517,25 @@ void Backend::guideFailed()
 
 void Backend::applyGuide(const QByteArray &data, bool fromCache)
 {
-    using Watcher = QFutureWatcher<Hdhr::Listing>;
+    using Watcher = QFutureWatcher<Listing>;
     auto *watcher = new Watcher(this);
     connect(watcher, &Watcher::finished, this,
             [this, watcher, data, fromCache, session = m_session] {
         watcher->deleteLater();
         if (session != m_session)
             return;
-        const auto [guide, logos] = watcher->result();
-        if (guide.isEmpty()) {
+        const Listing listing = watcher->result();
+        if (listing.guide.isEmpty()) {
             if (!fromCache) {
                 m_guideStatus = QStringLiteral("The guide has no programmes");
                 emit guideChanged();
             }
             return;
         }
-        m_channels.setGuide(guide);
-        m_logos = logos;
-        m_channels.setLogos(logos);
+        m_channels.setGuide(listing);
         m_haveGuide = true;
         ++m_guideRevision;
-        m_guideStatus = QStringLiteral("Guide covers %1 channels").arg(guide.size());
+        m_guideStatus = QStringLiteral("Guide covers %1 channels").arg(listing.guide.size());
         emit guideChanged();
         if (!fromCache) {
             QSaveFile file(guideCachePath());
@@ -410,7 +547,7 @@ void Backend::applyGuide(const QByteArray &data, bool fromCache)
     });
     watcher->setFuture(QtConcurrent::run([data, tuner = onTuner()] {
         const QByteArray plain = Epg::gunzip(data);
-        return tuner ? Hdhr::parseGuide(plain) : Hdhr::Listing{Epg::parse(plain), {}};
+        return tuner ? Hdhr::parseGuide(plain) : Epg::parseListing(plain);
     }));
 }
 
@@ -418,7 +555,7 @@ QString Backend::guideCachePath() const
 {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     QDir().mkpath(dir);
-    return dir + (onTuner() ? "/guide-hdhomerun.xml" : "/guide.xml");
+    return dir + (onTuner() ? "/guide-hdhomerun.xml" : m_source == u"m3u" ? "/guide-playlist.xml" : "/guide.xml");
 }
 
 void Backend::saveIds(const char *name, const QList<int> &ids)
@@ -481,12 +618,25 @@ QVariantMap Backend::channel(int id) const
 
 QUrl Backend::streamUrl(int id, bool alternate) const
 {
-    if (onTuner()) {
-        const Channel *c = m_channels.find(id);
-        return c && !alternate ? QUrl(c->url) : QUrl();
-    }
+    const Channel *c = m_channels.find(id);
+    if (!c)
+        return {};
+    if (!c->url.isEmpty())
+        return alternate ? QUrl() : QUrl(c->url);
     const bool ts = (format() == u"ts") != alternate;
     return Xtream::streamUrl(m_account, id, ts ? QStringLiteral("ts") : QStringLiteral("m3u8"));
+}
+
+QString Backend::userAgent(int id) const
+{
+    const Channel *c = m_channels.find(id);
+    return c ? c->userAgent : QString();
+}
+
+QString Backend::referrer(int id) const
+{
+    const Channel *c = m_channels.find(id);
+    return c ? c->referrer : QString();
 }
 
 QVariantList Backend::programmes(int id, double from, double to) const

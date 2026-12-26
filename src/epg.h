@@ -12,10 +12,22 @@ struct Programme {
 
 using Guide = QHash<QString, QList<Programme>>; // keyed by XMLTV channel id, sorted by start
 
+struct Listing {
+    Guide guide;
+    QHash<QString, QString> logos; // same key as the guide
+    QHash<QString, QString> names; // Epg::nameKey of a channel's names -> guide key
+};
+
 namespace Epg {
+struct ChannelInfo {
+    QString id, logo;
+    QStringList names, numbers;
+};
+QString nameKey(const QString &name); // "BBC One" and "bbc-one" are the same channel
 qint64 parseTime(QStringView text); // XMLTV timestamp -> unix seconds, 0 if invalid
 QByteArray gunzip(const QByteArray &data); // returns the input unchanged if it is not gzip
 // Parses XMLTV. On malformed input keeps everything read before the error and sets *error.
-Guide parse(const QByteArray &xml, QString *error = nullptr);
+Guide parse(const QByteArray &xml, QString *error = nullptr, QList<ChannelInfo> *channels = nullptr);
+Listing parseListing(const QByteArray &xml);
 int indexAt(const QList<Programme> &list, qint64 time); // programme on air at time, or -1
 }

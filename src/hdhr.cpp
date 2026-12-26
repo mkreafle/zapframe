@@ -4,7 +4,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QUrlQuery>
-#include <QXmlStreamReader>
 #include <QtEndian>
 #include <algorithm>
 #include <zlib.h>
@@ -149,32 +148,15 @@ Listing parseGuide(const QByteArray &data)
         return out;
     }
     // XMLTV names channels its own way and gives the number on the side.
-    const Guide byId = Epg::parse(data);
-    QXmlStreamReader r(data);
-    while (!r.atEnd()) {
-        if (r.readNext() != QXmlStreamReader::StartElement || r.name() == u"tv")
-            continue;
-        if (r.name() != u"channel")
-            break; // channels come first
-        const QString id = r.attributes().value(u"id").toString();
-        QStringList numbers;
-        QString logo;
-        while (r.readNextStartElement()) {
-            if (r.name() == u"lcn") {
-                numbers << r.readElementText().trimmed();
-            } else {
-                if (r.name() == u"icon")
-                    logo = r.attributes().value(u"src").toString();
-                r.skipCurrentElement();
-            }
+    QList<Epg::ChannelInfo> channels;
+    const Guide byId = Epg::parse(data, nullptr, &channels);
+    for (const Epg::ChannelInfo &c : std::as_const(channels))
+        for (const QString &number : c.numbers) {
+            if (byId.contains(c.id))
+                out.guide.insert(number, byId.value(c.id));
+            if (!c.logo.isEmpty())
+                out.logos.insert(number, c.logo);
         }
-        for (const QString &number : std::as_const(numbers)) {
-            if (byId.contains(id))
-                out.guide.insert(number, byId.value(id));
-            if (!logo.isEmpty())
-                out.logos.insert(number, logo);
-        }
-    }
     return out;
 }
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(zapper VERSION 1.1.0 LANGUAGES CXX)
+project(zapper VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,7 +23,7 @@ pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
 qt_standard_project_setup(REQUIRES 6.6)
 
 qt_add_library(zappercore STATIC
-    src/epg.cpp src/epg.h src/xtream.cpp src/xtream.h src/hdhr.cpp src/hdhr.h)
+    src/epg.cpp src/epg.h src/xtream.cpp src/xtream.h src/hdhr.cpp src/hdhr.h src/m3u.cpp src/m3u.h)
 target_link_libraries(zappercore PUBLIC Qt6::Core Qt6::Network PRIVATE PkgConfig::ZLIB)
 target_include_directories(zappercore PUBLIC src)
 

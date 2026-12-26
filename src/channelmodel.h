@@ -20,8 +20,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     void setChannels(const QList<Channel> &channels);
-    void setGuide(const Guide &guide);
-    void setLogos(const QHash<QString, QString> &logos); // by epgId, for channels without one
+    void setGuide(const Listing &listing); // its logos fill in for channels without one
     void setFavourites(const QSet<int> &ids);
     void setRecent(const QList<int> &ids);
     void setFilter(const QString &category, const QString &search);
@@ -38,10 +37,12 @@ signals:
 
 private:
     void rebuild();
+    void applyListing();
     QList<Channel> m_all;
     QHash<int, int> m_index; // channel id -> position in m_all
     QList<int> m_rows;       // positions in m_all
     Guide m_guide;
+    QHash<QString, QString> m_logos, m_names;
     QSet<int> m_favourites;
     QList<int> m_recent;
     QString m_category, m_search;

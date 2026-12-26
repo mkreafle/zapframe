@@ -41,21 +41,36 @@ QVariant ChannelModel::data(const QModelIndex &index, int role) const
 void ChannelModel::setChannels(const QList<Channel> &channels)
 {
     m_all = channels;
+    applyListing();
     m_index.clear();
     for (int i = 0; i < m_all.size(); ++i)
         m_index.insert(m_all[i].id, i);
     rebuild();
 }
 
-void ChannelModel::setGuide(const Guide &guide) { m_guide = guide; refreshNow(); }
-
-void ChannelModel::setLogos(const QHash<QString, QString> &logos)
+void ChannelModel::setGuide(const Listing &listing)
 {
-    for (Channel &c : m_all)
-        if (c.logo.isEmpty())
-            c.logo = logos.value(c.epgId);
+    m_guide = listing.guide;
+    m_logos = listing.logos;
+    m_names = listing.names;
+    applyListing();
     if (count())
         emit dataChanged(index(0), index(count() - 1), {LogoRole});
+    refreshNow();
+}
+
+void ChannelModel::applyListing()
+{
+    for (Channel &c : m_all) {
+        if (!m_names.isEmpty() && !m_guide.contains(c.epgId))
+            for (const QString &name : {c.epgName, c.name, c.epgId})
+                if (const QString id = m_names.value(Epg::nameKey(name)); !id.isEmpty()) {
+                    c.epgId = id;
+                    break;
+                }
+        if (c.logo.isEmpty())
+            c.logo = m_logos.value(c.epgId);
+    }
 }
 
 void ChannelModel::setFavourites(const QSet<int> &ids)

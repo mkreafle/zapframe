@@ -9,7 +9,9 @@ struct Channel {
     int num = 0;       // sort order
     QString number;    // as shown, such as 5.1
     QString name, logo, epgId;
+    QString epgName;   // second way to find it in a guide
     QString url;       // only when the source gives a ready address
+    QString userAgent, referrer; // when a playlist asks for them
     QStringList categories;
 };
 

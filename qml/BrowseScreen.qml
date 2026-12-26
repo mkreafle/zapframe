@@ -11,8 +11,9 @@ FocusScope {
     signal picked(int id)
     signal leaveLeft
 
-    readonly property var groups: (backend.hasAccount && backend.hasTuner
-        ? [{ id: "source", name: backend.source === "hdhr" ? "HDHomeRun" : "IPTV", icon: "swap" }] : []).concat([
+    readonly property int sourceAt: backend.sources.findIndex(s => s.id === backend.source)
+    readonly property var groups: (backend.sources.length > 1 && sourceAt >= 0
+        ? [{ id: "source", name: backend.sources[sourceAt].name, icon: "swap" }] : []).concat([
         { id: "", name: "All" }, { id: "favourites", name: "Favourites", icon: "star" },
         { id: "recent", name: "Recent", icon: "history" }],
         backend.categories, [{ id: "search", name: search || "Search", icon: "search" }])
@@ -75,7 +76,7 @@ FocusScope {
         function activate() {
             const id = browse.groups[currentIndex].id
             if (id === "search") browse.startSearch()
-            else if (id === "source") backend.source = backend.source === "hdhr" ? "iptv" : "hdhr"
+            else if (id === "source") backend.source = backend.sources[(browse.sourceAt + 1) % backend.sources.length].id
             else { browse.setCategory(id); browse.focusContent() }
         }
         Keys.onPressed: e => {

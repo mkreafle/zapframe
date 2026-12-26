@@ -1,8 +1,8 @@
 # Zapper
 
 A live TV (IPTV) client for Steam Deck, Steam Frame and any Linux desktop, packaged as a Flatpak.
-It plays from Xtream Codes servers, including Dispatcharr, and from HDHomeRun tuners on your network.
-Everything works from a controller.
+It plays from Xtream Codes servers, including Dispatcharr, from M3U playlists, and from HDHomeRun tuners
+on your network. Everything works from a controller.
 The screen stays on while you watch, including in SteamOS Game Mode.
 
 ![Channel list](docs/images/channels.png)
@@ -11,7 +11,7 @@ The screen stays on while you watch, including in SteamOS Game Mode.
 |---|---|
 | ![Guide](docs/images/guide.png) | ![Options](docs/images/options.png) |
 
-Zapper is only a player. It comes with no channels: you need a server login or an HDHomeRun of your own.
+Zapper is only a player. It comes with no channels: you need a server login, a playlist or an HDHomeRun of your own.
 
 ## Install
 
@@ -35,14 +35,26 @@ Artwork for the library entry is in [art/](art/).
 **First start:** enter the server address, username and password. The guide address is optional; when it
 is empty, Zapper asks the server for its guide.
 
+## M3U playlists
+
+Choose **M3U Playlist** on the sign-in screen, or **Add an M3U Playlist** in Settings, and enter its
+address. Long ones are easier to paste with Ctrl+V in Desktop Mode. If the playlist names a guide, Zapper
+uses it; otherwise you can enter the address of an XMLTV guide. Channels are matched to the guide by id,
+then by name.
+
+- Films and series in the list are skipped.
+- Only web and network streams are accepted, not files on the device. The list itself needs a web address
+  too.
+- One playlist at a time. If your provider offers an Xtream login as well, prefer that: it is less to type.
+
 ## HDHomeRun
 
 Zapper looks for a tuner on your network when it starts and remembers it. If the search finds nothing,
-choose **TV Source > HDHomeRun** in Settings and type its address. Without an IPTV login, choose
-**Watch HDHomeRun Instead** on the sign-in screen.
+choose **Add an HDHomeRun** in Settings and type its address. Without an IPTV login, choose
+**HDHomeRun** on the sign-in screen.
 
-With both set up, the first button above the channel list switches between them. Each keeps its own
-favourites and recent channels.
+With more than one source set up, the first button above the channel list switches between them. Each
+keeps its own favourites and recent channels.
 
 - Copy-protected channels are left out, as only SiliconDust's own apps can play them.
 - The guide comes from SiliconDust's online service, which Zapper asks using the tuner's own key. How many
@@ -102,7 +114,7 @@ Needs `org.flatpak.Builder` from Flathub. The bundle lands in `dist/`. See
 ## Notes
 
 - Your login is stored unencrypted in the app's sandbox folder, readable only by your user.
-- Live channels only: no M3U playlists, films, series or catch-up yet.
+- Live channels only: no films, series or catch-up.
 
 ## Licence
 

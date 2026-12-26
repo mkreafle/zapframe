@@ -54,12 +54,55 @@ QByteArray gunzip(const QByteArray &data)
     return out;
 }
 
-Guide parse(const QByteArray &xml, QString *error)
+QString nameKey(const QString &name)
+{
+    QString out;
+    for (const QChar c : name)
+        if (c.isLetterOrNumber() || c == u'+')
+            out += c.toLower();
+    return out;
+}
+
+Listing parseListing(const QByteArray &xml)
+{
+    Listing out;
+    QList<ChannelInfo> channels;
+    out.guide = parse(xml, nullptr, &channels);
+    for (const ChannelInfo &c : std::as_const(channels)) {
+        if (!c.logo.isEmpty())
+            out.logos.insert(c.id, c.logo);
+        for (const QString &name : c.names)
+            if (const QString key = nameKey(name); !key.isEmpty() && !out.names.contains(key))
+                out.names.insert(key, c.id);
+    }
+    return out;
+}
+
+Guide parse(const QByteArray &xml, QString *error, QList<ChannelInfo> *channels)
 {
     Guide guide;
     QXmlStreamReader r(xml);
     while (!r.atEnd()) {
-        if (r.readNext() != QXmlStreamReader::StartElement || r.name() != u"programme")
+        if (r.readNext() != QXmlStreamReader::StartElement)
+            continue;
+        if (channels && r.name() == u"channel") {
+            ChannelInfo c;
+            c.id = r.attributes().value(u"id").toString();
+            while (r.readNextStartElement()) {
+                if (r.name() == u"display-name") {
+                    c.names << r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
+                } else if (r.name() == u"lcn") {
+                    c.numbers << r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
+                } else {
+                    if (r.name() == u"icon" && c.logo.isEmpty())
+                        c.logo = r.attributes().value(u"src").toString();
+                    r.skipCurrentElement();
+                }
+            }
+            *channels << c;
+            continue;
+        }
+        if (r.name() != u"programme")
             continue;
         Programme p;
         const QString channel = r.attributes().value(u"channel").toString();

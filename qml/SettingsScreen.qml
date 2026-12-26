@@ -6,27 +6,32 @@ FocusScope {
     property string streamInfo
     signal leaveLeft
     signal editAccount
+    signal editPlaylist
     property Item keyboard
 
     // kind: switch, choice or action
     readonly property bool tuner: backend.source === "hdhr"
+    readonly property int sourceAt: backend.sources.findIndex(s => s.id === backend.source)
     readonly property var items: [
-        { key: "source", kind: "choice", name: "TV Source", options: ["IPTV", "HDHomeRun"], at: tuner ? 1 : 0,
-          note: (backend.hasTuner ? "Found " + backend.tunerInfo + "." : "No HDHomeRun found on this network. Choose it to enter its address.") + (backend.error ? "\n" + backend.error : "") },
+        ...(backend.sources.length > 1 ? [{ key: "source", kind: "choice", name: "TV Source", options: backend.sources.map(s => s.name), at: sourceAt,
+            note: tuner ? "Watching " + backend.tunerInfo + "." : "Each source has its own favourites and recent channels." }] : []),
         { key: "awake", kind: "switch", name: "Keep Screen On", on: backend.keepAwake, note: "Stops dimming and sleep while TV plays.\n" + (headset.worn ? keepAwake.status : "The headset is off, so it may sleep.") },
         { key: "resume", kind: "switch", name: "Start with Last Channel", on: backend.resumeLast, note: "Goes straight to TV when the app opens." },
         { key: "hw", kind: "switch", name: "Hardware Decoding", on: backend.hardwareDecoding, note: "Saves battery. Turn off if the picture is garbled." + (streamInfo ? "\nNow playing: " + streamInfo : "") },
-        ...(tuner ? [] : [{ key: "format", kind: "choice", name: "Stream Format", options: ["MPEG-TS", "HLS"], at: backend.format === "ts" ? 0 : 1, note: "MPEG-TS starts faster. The other one is tried automatically if a channel keeps failing. Applies from the next channel change." }]),
+        ...(backend.source !== "iptv" ? [] : [{ key: "format", kind: "choice", name: "Stream Format", options: ["MPEG-TS", "HLS"], at: backend.format === "ts" ? 0 : 1, note: "MPEG-TS starts faster. The other one is tried automatically if a channel keeps failing. Applies from the next channel change." }]),
         { key: "refresh", kind: "action", name: backend.busy ? "Refreshing…" : "Refresh Channels and Guide", note: (backend.error || backend.guideStatus) + "\nVersion " + backend.version },
         { key: "account", kind: "action", name: backend.hasAccount ? "Change Server or Login" : "Add an IPTV Server", note: backend.hasAccount ? backend.account.user + " on " + backend.account.server : "Sign in to an Xtream Codes server." },
-        ...(backend.hasAccount ? [{ key: "signout", kind: "action", name: "Sign Out of IPTV", note: "Removes the saved login from this device." }] : [])]
+        { key: "playlist", kind: "action", name: backend.hasPlaylist ? "Change M3U Playlist" : "Add an M3U Playlist", note: "Live channels from a playlist's address on the web or your network." },
+        ...(backend.hasTuner ? [] : [{ key: "tuner", kind: "action", name: "Add an HDHomeRun", note: "None was found on this network, but you can enter its address." + (backend.error ? "\n" + backend.error : "") }]),
+        ...(backend.hasAccount ? [{ key: "signout", kind: "action", name: "Sign Out of IPTV", note: "Removes the saved login from this device." }] : []),
+        ...(backend.hasPlaylist ? [{ key: "unlist", kind: "action", name: "Remove M3U Playlist", note: "Removes its address, favourites and recent channels from this device." }] : [])]
 
-    function activate(key) {
-        if (key === "source") {
-            if (tuner) { if (backend.hasAccount) backend.source = "iptv"; else editAccount() }
-            else if (backend.hasTuner) backend.source = "hdhr"
-            else keyboard.open("HDHomeRun address", "", false, null, (ok, text) => { if (ok) backend.addTuner(text); focusContent() })
-        }
+    function activate(key, by) {
+        const n = backend.sources.length
+        if (key === "source") backend.source = backend.sources[(sourceAt + (by ?? 1) + n) % n].id
+        else if (key === "playlist") editPlaylist()
+        else if (key === "unlist") backend.removePlaylist()
+        else if (key === "tuner") keyboard.open("HDHomeRun address", "", false, null, (ok, text) => { if (ok) backend.addTuner(text); focusContent() })
         else if (key === "awake") backend.keepAwake = !backend.keepAwake
         else if (key === "resume") backend.resumeLast = !backend.resumeLast
         else if (key === "hw") backend.hardwareDecoding = !backend.hardwareDecoding
@@ -102,7 +107,8 @@ FocusScope {
             e.accepted = true
             if (Theme.isOk(e)) { if (!e.isAutoRepeat) settings.activate(item.key) }
             else if (e.key === Qt.Key_Left && !(item.kind === "choice" && item.at > 0)) { if (!e.isAutoRepeat) settings.leaveLeft() }
-            else if (e.key === Qt.Key_Left || (e.key === Qt.Key_Right && item.kind === "choice" && item.at === 0)) settings.activate(item.key)
+            else if (e.key === Qt.Key_Left) settings.activate(item.key, -1)
+            else if (e.key === Qt.Key_Right && item.kind === "choice" && item.at < item.options.length - 1) settings.activate(item.key, 1)
             else e.accepted = false
         }
     }

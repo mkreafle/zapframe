@@ -1,6 +1,7 @@
 #pragma once
 #include "channelmodel.h"
 #include "hdhr.h"
+#include "m3u.h"
 #include "tunerfinder.h"
 #include <QNetworkAccessManager>
 #include <QSettings>
@@ -10,15 +11,18 @@
 
 class QNetworkReply;
 
-// TV sources (an IPTV account, an HDHomeRun tuner), channel list, guide and preferences. Everything QML needs except the video itself.
+// TV sources (an IPTV account, an M3U playlist, an HDHomeRun tuner), channel list, guide and preferences. Everything QML needs except the video itself.
 class Backend : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(ChannelModel *channels READ channels CONSTANT)
     Q_PROPERTY(QVariantList categories READ categories NOTIFY categoriesChanged)
-    Q_PROPERTY(QString source READ source WRITE setSource NOTIFY sourceChanged) // "iptv" or "hdhr"
+    Q_PROPERTY(QString source READ source WRITE setSource NOTIFY sourceChanged) // "iptv", "m3u" or "hdhr"
+    Q_PROPERTY(QVariantList sources READ sources NOTIFY accountChanged) // the ones that are set up: id, name
     Q_PROPERTY(bool hasSource READ hasSource NOTIFY accountChanged)
     Q_PROPERTY(bool hasAccount READ hasAccount NOTIFY accountChanged)
+    Q_PROPERTY(bool hasPlaylist READ hasPlaylist NOTIFY accountChanged)
+    Q_PROPERTY(QVariantMap playlist READ playlist NOTIFY accountChanged) // url, epgUrl
     Q_PROPERTY(bool hasTuner READ hasTuner NOTIFY accountChanged)
     Q_PROPERTY(QString tunerInfo READ tunerInfo NOTIFY accountChanged)
     Q_PROPERTY(QString streamProblem READ streamProblem NOTIFY streamProblemChanged)
@@ -39,7 +43,11 @@ public:
     QVariantList categories() const { return m_categories; }
     QString source() const { return m_source; }
     void setSource(const QString &source);
-    bool hasSource() const { return hasAccount() || hasTuner(); }
+    QVariantList sources() const;
+    bool has(const QString &source) const;
+    bool hasSource() const { return hasAccount() || hasPlaylist() || hasTuner(); }
+    bool hasPlaylist() const { return !m_playlistUrl.isEmpty(); }
+    QVariantMap playlist() const { return {{"url", m_playlistUrl}, {"epgUrl", m_playlistEpg}}; }
     bool hasAccount() const { return m_account.isValid(); }
     bool hasTuner() const { return m_tuner.isValid(); }
     QString tunerInfo() const;
@@ -62,6 +70,8 @@ public:
 
     Q_INVOKABLE void login(const QString &server, const QString &user, const QString &password, const QString &epgUrl);
     Q_INVOKABLE void logout();
+    Q_INVOKABLE void openPlaylist(const QString &address, const QString &epgUrl); // and switch to it
+    Q_INVOKABLE void removePlaylist();
     Q_INVOKABLE void addTuner(const QString &address); // and switch to it
     Q_INVOKABLE void explainFailure(int id); // sets streamProblem, if the source can tell
     Q_INVOKABLE void clearProblem();
@@ -73,6 +83,8 @@ public:
     Q_INVOKABLE int previousChannel() const { return m_recent.value(1); }
     Q_INVOKABLE QVariantMap channel(int id) const;
     Q_INVOKABLE QUrl streamUrl(int id, bool alternate) const;
+    Q_INVOKABLE QString userAgent(int id) const; // empty for the usual one
+    Q_INVOKABLE QString referrer(int id) const;
     Q_INVOKABLE QVariantList programmes(int id, double from, double to) const; // unix seconds
 
 signals:
@@ -96,6 +108,12 @@ private:
     void clearChannels();
     void probeTuner(const QString &baseUrl, bool use);
     void saveTuner(const Hdhr::Device &tuner);
+    void leaveSource(); // the current one was removed
+    void saveSettings();
+    void tryPlaylist(QList<QUrl> addresses, const QString &epgUrl);
+    void readPlaylist(const QByteArray &data, const QUrl &base, std::function<void(const M3u::Playlist &)> done);
+    void usePlaylist(const M3u::Playlist &playlist);
+    static QString playlistProblem(const M3u::Playlist &playlist);
     void setChannels(const QList<Channel> &channels, const QString &ifEmpty);
     void loadTunerGuide(bool full);
     void guideFailed();
@@ -116,7 +134,8 @@ private:
     Account m_account;
     Hdhr::Device m_tuner;
     TunerFinder m_finder;
-    QHash<QString, QString> m_logos; // from the tuner's guide
+    QString m_playlistUrl, m_playlistEpg;
+    QString m_playlistGuide; // the guide the playlist itself names
     QVariantList m_categories;
     QSet<int> m_favourites;
     QList<int> m_recent;
