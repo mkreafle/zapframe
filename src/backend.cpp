@@ -616,7 +616,7 @@ QVariantMap Backend::channel(int id) const
     const QList<Programme> list = m_channels.programmes(id);
     const qint64 t = QDateTime::currentSecsSinceEpoch();
     const auto pack = [](const Programme &p) {
-        return QVariantMap{{"title", p.title}, {"subtitle", p.subtitle}, {"desc", p.desc},
+        return QVariantMap{{"title", p.title}, {"subtitle", Epg::episodeLine(p)}, {"desc", p.desc},
                            {"start", p.start}, {"stop", p.stop}};
     };
     if (const int now = Epg::indexAt(list, t); now >= 0)
@@ -659,7 +659,7 @@ QVariantList Backend::programmes(int id, double from, double to) const
         if (p.start >= to)
             break;
         if (p.stop > from)
-            out << QVariantMap{{"title", p.title}, {"subtitle", p.subtitle}, {"desc", p.desc},
+            out << QVariantMap{{"title", p.title}, {"subtitle", Epg::episodeLine(p)}, {"desc", p.desc},
                                {"start", p.start}, {"stop", p.stop}};
     }
     return out;

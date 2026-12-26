@@ -29,7 +29,7 @@ FocusScope {
         { key: "hw", kind: "switch", name: "Hardware Decoding", on: backend.hardwareDecoding, note: "Saves battery. Turn off if the picture is garbled." + (streamInfo ? "\nNow playing: " + streamInfo : "") },
         ...(backend.source !== "iptv" ? [] : [{ key: "format", kind: "choice", name: "Stream Format", options: ["MPEG-TS", "HLS"], at: backend.format === "ts" ? 0 : 1, note: "MPEG-TS starts faster. The other one is tried automatically if a channel keeps failing. Applies from the next channel change." }]),
         { key: "discord", kind: "choice", name: "Show on Discord", options: ["Off", "Zapper Only", "Channel"], at: backend.discord,
-            note: ["Lets your Discord friends see that you are watching TV.", "Friends see that you are watching, but not what.", "Friends see the channel and the programme."][backend.discord]
+            note: ["Lets your Discord friends see that you are watching TV.", "Friends see that you are watching, but not what.", "Friends see the channel, the programme and what it is about."][backend.discord]
                 + (backend.discord ? discord.connected ? "\nConnected to Discord." : "\nDiscord isn't running on this device, or can't be reached." : "") },
         { key: "refresh", kind: "action", name: backend.busy ? "Refreshing…" : "Refresh Channels and Guide", note: (backend.error || backend.guideStatus) + "\nVersion " + backend.version },
         { key: "account", kind: "action", name: backend.hasAccount ? "Change Server or Login" : "Add an IPTV Server", note: backend.hasAccount ? backend.account.user + " on " + backend.account.server : "Sign in to an Xtream Codes server." },

@@ -11,7 +11,7 @@ class Discord : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool enabled MEMBER m_enabled WRITE setEnabled NOTIFY enabledChanged)
-    // title, channel, start and stop (unix seconds), all optional. An empty map shows nothing.
+    // title, episode, channel, synopsis, start and stop (unix seconds), all optional. An empty map shows nothing.
     Q_PROPERTY(QVariantMap activity MEMBER m_activity WRITE setActivity NOTIFY activityChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
 public:

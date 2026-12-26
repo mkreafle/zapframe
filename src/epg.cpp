@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 #include <QTimeZone>
+#include <QRegularExpression>
 #include <QXmlStreamReader>
 #include <algorithm>
 #include <zlib.h>
@@ -63,6 +64,24 @@ QString nameKey(const QString &name)
     return out;
 }
 
+QString episodeLabel(const QString &text)
+{
+    static const QRegularExpression printed(QStringLiteral("^S(\\d{1,4})\\s*E(\\d{1,4})$"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression counted(QStringLiteral("^(\\d*)(?:/\\d*)?\\.(\\d+)(?:/\\d*)?(?:\\.[\\d/]*)?$"));
+    if (const auto m = printed.match(text.trimmed()); m.hasMatch())
+        return QStringLiteral("S%1 E%2").arg(m.captured(1).toInt()).arg(m.captured(2).toInt());
+    if (const auto m = counted.match(QString(text).remove(u' ').trimmed()); m.hasMatch()) {
+        const QString episode = QStringLiteral("E%1").arg(m.captured(2).toInt() + 1);
+        return m.captured(1).isEmpty() ? episode : QStringLiteral("S%1 %2").arg(m.captured(1).toInt() + 1).arg(episode);
+    }
+    return {};
+}
+
+QString episodeLine(const Programme &p)
+{
+    return p.episode.isEmpty() || p.subtitle.isEmpty() ? p.episode + p.subtitle : p.episode + QStringLiteral(" · ") + p.subtitle;
+}
+
 Listing parseListing(const QByteArray &xml)
 {
     Listing out;
@@ -114,6 +133,8 @@ Guide parse(const QByteArray &xml, QString *error, QList<ChannelInfo> *channels)
                 p.title = r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
             else if (r.name() == u"sub-title" && p.subtitle.isEmpty())
                 p.subtitle = r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
+            else if (r.name() == u"episode-num" && p.episode.isEmpty()) // several systems; the first one understood wins
+                p.episode = episodeLabel(r.readElementText(QXmlStreamReader::IncludeChildElements));
             else if (r.name() == u"desc" && p.desc.isEmpty())
                 p.desc = r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
             else

@@ -140,7 +140,8 @@ Listing parseGuide(const QByteArray &data)
             for (const QJsonValue &g : channel.value(u"Guide").toArray()) {
                 const QJsonObject p = g.toObject();
                 list << Programme{p.value(u"StartTime").toInteger(), p.value(u"EndTime").toInteger(), p.value(u"Title").toString(),
-                                  p.value(u"EpisodeTitle").toString(), p.value(u"Synopsis").toString()};
+                                  p.value(u"EpisodeTitle").toString(), p.value(u"Synopsis").toString(),
+                                  Epg::episodeLabel(p.value(u"EpisodeNumber").toString())};
             }
             if (!list.isEmpty())
                 out.guide.insert(number, list);

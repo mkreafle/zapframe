@@ -7,13 +7,19 @@
 namespace {
 constexpr char kApplicationId[] = "1586450872328785993"; // public; names the app in Discord
 enum Op : quint32 { Handshake, Frame, Close, Ping, Pong };
+// Discord fetches this itself. Never a logo or poster from the guide: their addresses can give the server away.
+constexpr char kIcon[] = "https://raw.githubusercontent.com/mkreafle/zapper/main/art/discord.png";
 constexpr quint32 kMaxMessage = 64 * 1024;
 constexpr int kSettle = 2000, kInterval = 5000, kRetry = 20000, kAnswer = 5000; // ms
 
-QString fitted(const QString &text) // Discord wants 2 to 128 characters
+QString fitted(const QString &text, qsizetype most = 128) // Discord wants 2 to 128 characters
 {
     const QString s = text.simplified();
-    return s.size() > 128 ? s.left(127) + u'…' : s.size() == 1 ? s + QChar(0x200b) : s; // padded with an invisible one
+    if (s.size() > most) { // cut between words, unless that loses a lot
+        const qsizetype space = s.lastIndexOf(u' ', most - 1);
+        return s.left(space > most / 2 ? space : most - 1) + u'…';
+    }
+    return s.size() == 1 ? s + QChar(0x200b) : s; // padded with an invisible one
 }
 }
 
@@ -67,8 +73,13 @@ QJsonObject Discord::presence(const QVariantMap &activity)
     QJsonObject shown{{"type", 3}}; // Watching
     if (const QString s = fitted(activity.value("title").toString()); !s.isEmpty())
         shown["details"] = s;
-    if (const QString s = fitted(activity.value("channel").toString()); !s.isEmpty())
+    // The episode makes room, so that the channel is never cut off.
+    const QString channel = fitted(activity.value("channel").toString(), 50);
+    const QString episode = fitted(activity.value("episode").toString(), 70);
+    if (const QString s = episode.isEmpty() || channel.isEmpty() ? episode + channel : episode + QStringLiteral(" · ") + channel; !s.isEmpty())
         shown["state"] = s;
+    if (const QString s = fitted(activity.value("synopsis").toString()); !s.isEmpty())
+        shown["assets"] = QJsonObject{{"large_image", kIcon}, {"large_text", s}}; // shown on pointing at the icon
     QJsonObject times;
     for (const auto &[from, to] : {std::pair("start", "start"), std::pair("stop", "end")})
         if (const qint64 t = activity.value(from).toLongLong(); t > 0)

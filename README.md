@@ -105,8 +105,9 @@ volume, the monitor, the window's size and whether it was full screen are kept f
 ## Discord
 
 **Settings > Show on Discord** tells your Discord friends that you are watching. It is off until you turn
-it on, and has two levels: **Zapper Only** shows that you are watching, **Channel** also shows the channel and
-the programme. Your server's address, your login and the channel logos are never sent.
+it on, and has two levels: **Zapper Only** shows that you are watching, **Channel** also shows the channel,
+the programme with its episode, and its description when someone points at the icon. Your server's address,
+your login and the channel logos are never sent.
 
 It needs the Discord app on the same device; Discord in a web browser won't do. If Discord is started after
 Zapper it can take 20 seconds to connect.

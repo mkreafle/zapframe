@@ -8,6 +8,7 @@ struct Programme {
     qint64 start = 0; // unix seconds, UTC
     qint64 stop = 0;
     QString title, subtitle, desc;
+    QString episode; // "S3 E2", or empty
 };
 
 using Guide = QHash<QString, QList<Programme>>; // keyed by XMLTV channel id, sorted by start
@@ -29,5 +30,7 @@ QByteArray gunzip(const QByteArray &data); // returns the input unchanged if it 
 // Parses XMLTV. On malformed input keeps everything read before the error and sets *error.
 Guide parse(const QByteArray &xml, QString *error = nullptr, QList<ChannelInfo> *channels = nullptr);
 Listing parseListing(const QByteArray &xml);
+QString episodeLabel(const QString &text); // from "S03E02" or XMLTV's zero-based "2.1.0/1"
+QString episodeLine(const Programme &programme); // number and name, as far as they are known
 int indexAt(const QList<Programme> &list, qint64 time); // programme on air at time, or -1
 }

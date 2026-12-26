@@ -96,9 +96,10 @@ private slots:
             "<programme start='20261225210000 +0000' stop='20261225220000 +0000' channel='US1'><title>T</title></programme></tv>");
         QCOMPARE(x.guide.value("10").value(0).title, "T");
         QCOMPARE(x.logos.value("10"), "http://l");
-        const auto j = Hdhr::parseGuide(json("[{'GuideNumber':'10','ImageURL':'http://l','Guide':[{'StartTime':100,'EndTime':200,'Title':'T','EpisodeTitle':'E'}]}]"));
+        const auto j = Hdhr::parseGuide(json("[{'GuideNumber':'10','ImageURL':'http://l','Guide':[{'StartTime':100,'EndTime':200,'Title':'T','EpisodeTitle':'E','EpisodeNumber':'S2004E04'}]}]"));
         QCOMPARE(j.guide.value("10").value(0).stop, 200);
         QCOMPARE(j.guide.value("10").value(0).subtitle, "E");
+        QCOMPARE(Epg::episodeLine(j.guide.value("10").value(0)), "S2004 E4 · E");
         QVERIFY(Hdhr::streamProblem("805 All Tuners In Use", 3).contains("3"));
         QVERIFY(Hdhr::streamProblem("", 3).isEmpty());
     }
@@ -172,6 +173,26 @@ private slots:
         QVERIFY(!f.update(false, 111000));
         WornFilter blind; // never saw anyone: not to be trusted
         QVERIFY(blind.update(false, 999999));
+    }
+    void episodes()
+    {
+        QCOMPARE(Epg::episodeLabel("S03E02"), "S3 E2");
+        QCOMPARE(Epg::episodeLabel("2.1."), "S3 E2");
+        QCOMPARE(Epg::episodeLabel(" 2 . 1/22 . 0/1 "), "S3 E2");
+        QCOMPARE(Epg::episodeLabel(".5."), "E6");
+        for (const char *odd : {"", "..", "EP02911629.0012", "2.", "1x05x", "S1"})
+            QCOMPARE(Epg::episodeLabel(odd), "");
+        Programme p;
+        QCOMPARE(Epg::episodeLine(p), "");
+        p.episode = "S3 E2";
+        QCOMPARE(Epg::episodeLine(p), "S3 E2");
+        const QJsonObject a = Discord::presence({{"title", "T"}, {"episode", "S3 E2 · Seth"}, {"channel", "Bedtime Favs"},
+                                                 {"synopsis", QString("word ").repeated(60)}})["activity"].toObject();
+        QCOMPARE(a["state"].toString(), "S3 E2 · Seth · Bedtime Favs");
+        QVERIFY(a["assets"].toObject()["large_text"].toString().endsWith("word…"));
+        QVERIFY(a["assets"].toObject()["large_text"].toString().size() <= 128);
+        const QJsonObject b = Discord::presence({{"episode", QString("name ").repeated(60)}, {"channel", QString(200, 'c')}})["activity"].toObject();
+        QVERIFY(b["state"].toString().size() <= 128);
     }
     void discord()
     {
