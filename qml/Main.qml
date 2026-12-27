@@ -230,7 +230,7 @@ Window {
         function onRecordingsChanged() { if (root.recordingId && player.growing && backend.recording(root.recordingId).state !== "running") player.growing = false }
         function onNotice(title, text) { prompt.ask({ kind: "notice", title: title, text: text, yes: "OK", no: "", seconds: 30, accept: () => {} }) }
         function onRecorderAdded(name) {
-            choices.ask("Paired with the recorder", name, [{ name: "Send It My TV Sources", note: "It needs your IPTV login, playlist and HDHomeRun address to record.", run: () => backend.sendSources() },
+            choices.ask("Paired with the recorder", name, [{ name: "Send It My TV Sources", note: "It needs your IPTV login, playlist and HDHomeRun address to record. Not needed if another device sent the same ones.", run: () => backend.sendSources() },
                 { name: "Not Now", note: "You can do this later in Settings, under Recorder.", run: () => {} }])
         }
         function onReady() {

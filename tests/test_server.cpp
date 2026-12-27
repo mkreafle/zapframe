@@ -67,6 +67,45 @@ private slots:
         QVERIFY(post(r, "/stop", {}).contains("isn't paired"));
     }
 
+    void severalDevices()
+    {
+        const QString d = fresh();
+        QString first, second;
+        {
+            Server s(d + "/config", d + "/tv");
+            QVERIFY(s.listen(0, QHostAddress::LocalHost));
+            Remote a, b;
+            first = pair(a, s, s.code());
+            a.use(address(s), first);
+            QTRY_VERIFY(a.reached());
+            QCOMPARE(a.code(), s.code()); // the first one can let the second in
+            second = pair(b, s, a.code());
+            QCOMPARE(second.size(), 64);
+            QVERIFY(second != first);
+        }
+        Server s(d + "/config", d + "/tv"); // both are still known after a restart
+        QVERIFY(s.listen(0, QHostAddress::LocalHost));
+        Remote a, b;
+        a.use(address(s), first);
+        b.use(address(s), second);
+        QTRY_VERIFY(a.reached() && b.reached());
+        QCOMPARE(a.devices().size(), 2);
+        QString other;
+        for (const QVariant &v : a.devices())
+            if (!v.toMap()["you"].toBool())
+                other = v.toMap()["id"].toString();
+        QCOMPARE(other.size(), 12);
+        QVERIFY(!second.startsWith(other)); // it says nothing about the token
+        QCOMPARE(post(a, "/unpair", {{"device", other}}), QString());
+        QCOMPARE(a.devices().size(), 1);
+        QVERIFY(a.devices()[0].toMap()["you"].toBool());
+        b.refresh();
+        QTRY_VERIFY(b.refused());
+        a.refresh();
+        QTest::qWait(100);
+        QVERIFY(a.reached());
+    }
+
     void addresses()
     {
         QCOMPARE(Remote::normaliseAddress(" tower "), "http://tower:47853");

@@ -131,7 +131,11 @@ QJsonObject Server::state() const
     QJsonObject sources;
     for (const auto &[kind, s] : m_sources)
         sources[kind] = QJsonObject{{"channels", int(s->channels().all().size())}, {"guide", s->hasGuide()}, {"tuners", s->tuners()}, {"problem", s->problem()}};
-    return {{"id", m_id}, {"name", m_name}, {"version", APP_VERSION}, {"recordings", recordings}, {"series", series}, {"sources", sources},
+    // Whoever is paired may let others in, and put them out again.
+    QJsonArray devices;
+    for (auto it = m_devices.begin(); it != m_devices.end(); ++it)
+        devices << QJsonObject{{"id", it.key().left(12)}, {"name", it->toString()}, {"you", it.key() == m_asking}};
+    return {{"id", m_id}, {"name", m_name}, {"version", APP_VERSION}, {"code", m_code}, {"devices", devices}, {"recordings", recordings}, {"series", series}, {"sources", sources},
             {"margin", m_margin}, {"markCommercials", m_marks}, {"free", QStorageInfo(m_folder).bytesAvailable()}, {"now", now()}};
 }
 
@@ -145,7 +149,7 @@ Server::Reply Server::pair(const QJsonObject &o)
             m_lockedUntil = now() + 60;
             newCode();
         }
-        return {403, {{"error", "That isn't the code. The recorder's log shows it."}}};
+        return {403, {{"error", "That isn't the code. A Zapper that is paired already shows it in Settings, under Recorder, and so does the recorder's log."}}};
     }
     quint32 random[8];
     QRandomGenerator::system()->fillRange(random);
@@ -214,6 +218,7 @@ Server::Reply Server::answer(const Request &q, const QHostAddress &)
         return pair(o);
     if (!known(q.token))
         return {401, {{"error", "This device isn't paired with the recorder."}}};
+    m_asking = hash(q.token);
     if (q.path == "/state" && !post)
         return {200, state()};
     if (!post)
@@ -237,9 +242,17 @@ Server::Reply Server::answer(const Request &q, const QHostAddress &)
         apply();
         save();
     } else if (q.path == "/unpair") {
-        m_devices.remove(hash(q.token));
+        // Another device if one is named, otherwise the one that asks
+        const QString id = o.value(u"device").toString();
+        if (id.isEmpty()) {
+            m_devices.remove(hash(q.token));
+            save();
+            return {200, {{"ok", true}}};
+        }
+        for (const QString &key : m_devices.keys())
+            if (id.size() == 12 && key.startsWith(id))
+                m_devices.remove(key);
         save();
-        return {200, {{"ok", true}}};
     } else {
         return {404, {{"error", "There is nothing here."}}};
     }
@@ -256,7 +269,7 @@ QByteArray Server::page() const // for the WebUI button in Unraid; nothing in it
     return QStringLiteral("<!doctype html><meta name=viewport content='width=device-width'><title>Zapper Recorder</title>"
         "<style>body{background:#111418;color:#e1e2e8;font:18px/1.5 sans-serif;max-width:36em;margin:4em auto;padding:0 1em}h1{color:#a0cafd;font-weight:500}</style>"
         "<h1>Zapper Recorder</h1><p>Version %1. %2 recording now, %3 scheduled, %4 paired.</p>"
-        "<p>To add a device, open Zapper on it and choose <b>Add a Recorder</b> in Settings. The pairing code is in this container's log.</p>")
+        "<p>To add a device, open Zapper on it and choose <b>Add a Recorder</b> in Settings. The pairing code is in this container's log, and on every device that is paired already: Settings, Recorder, Add Another Device.</p>")
         .arg(QStringLiteral(APP_VERSION)).arg(running).arg(planned).arg(m_devices.size()).toUtf8();
 }
 

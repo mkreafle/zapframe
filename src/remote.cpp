@@ -59,7 +59,7 @@ void Remote::use(const QString &address, const QString &token)
     m_state = {};
     m_list.clear();
     m_series.clear();
-    m_reached = false;
+    m_reached = m_refused = false;
     m_poll.stop();
     if (active()) {
         m_poll.start(m_close ? 5s : 60s);
@@ -126,6 +126,7 @@ void Remote::refresh()
             return;
         const QJsonObject o = QJsonDocument::fromJson(r->readAll()).object();
         const bool was = std::exchange(m_reached, r->error() == QNetworkReply::NoError && o.contains(u"recordings"));
+        m_refused = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 401;
         if (m_reached && o != m_state) {
             take(o);
             emit changed();
@@ -154,7 +155,7 @@ void Remote::post(const QString &path, const QJsonObject &what, Done done)
 
 void Remote::pair(const QString &address, const QString &code, std::function<void(const QString &, const QString &)> done)
 {
-    QNetworkReply *r = m_net.post(request(address, QStringLiteral("/pair")), QJsonDocument(QJsonObject{{"code", code.trimmed()}, {"device", QSysInfo::machineHostName()}}).toJson());
+    QNetworkReply *r = m_net.post(request(address, QStringLiteral("/pair")), QJsonDocument(QJsonObject{{"code", code.trimmed()}, {"device", QSysInfo::machineHostName().section(u'.', 0, 0)}}).toJson());
     connect(r, &QNetworkReply::finished, this, [r, done] {
         r->deleteLater();
         const QJsonObject o = QJsonDocument::fromJson(r->readAll()).object();

@@ -183,8 +183,12 @@ private slots:
             QTest::qWait(2500);
             QCOMPARE(rec.find(id)->state, Recording::Running);
         }
+        const qint64 before = QFileInfo(d + "/library/.zapper-recording/" + id + ".ts").size();
+        QVERIFY(before > 0);
         Recorder rec(d + "/plan.json");
         rec.setSettings(settings(d));
+        QTRY_VERIFY(rec.find(id)->size > 0);
+        QVERIFY(rec.find(id)->size >= before);
         QSignalSpy done(&rec, &Recorder::finished);
         QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 9000);
         QCOMPARE(rec.find(id)->state, Recording::Done);

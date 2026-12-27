@@ -1,5 +1,6 @@
 #pragma once
 #include "recorder.h"
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QTimer>
@@ -19,10 +20,13 @@ public:
     void use(const QString &address, const QString &token); // empty: none
     bool active() const { return !m_token.isEmpty(); }
     bool reached() const { return m_reached; }
+    bool refused() const { return m_refused; } // another device put this one out
     const QString &address() const { return m_address; }
     const QString &token() const { return m_token; }
     QString name() const { return m_state.value(u"name").toString(); }
     QJsonObject sources() const { return m_state.value(u"sources").toObject(); }
+    QString code() const { return m_state.value(u"code").toString(); } // to pair one more device
+    QVariantList devices() const { return m_state.value(u"devices").toArray().toVariantList(); }
     qint64 freeSpace() const { return m_state.value(u"free").toInteger(-1); }
     const QList<Recording> &recordings() const { return m_list; }
     const QList<Series> &series() const { return m_series; }
@@ -50,6 +54,6 @@ private:
     QJsonObject m_state;
     QList<Recording> m_list;
     QList<Series> m_series;
-    bool m_reached = false, m_close = false;
+    bool m_reached = false, m_refused = false, m_close = false;
     int m_session = 0;
 };

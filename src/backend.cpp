@@ -906,6 +906,8 @@ QString Backend::recorderInfo() const
     if (!hasRecorder())
         return {};
     const QString name = m_remote.name().isEmpty() ? QStringLiteral("The recorder") : m_remote.name();
+    if (m_remote.refused())
+        return name + QStringLiteral(" doesn't know this device any more. Disconnect, then add it again.");
     if (!m_remote.reached())
         return name + QStringLiteral(" can't be reached at ") + QUrl(m_remote.address()).host();
     const qint64 room = m_remote.freeSpace();

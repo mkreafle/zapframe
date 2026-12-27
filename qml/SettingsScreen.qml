@@ -65,13 +65,24 @@ FocusScope {
         ...(backend.hasPlaylist ? [{ key: "unlist", kind: "action", name: "Remove M3U Playlist", note: "Removes its address, favourites and recent channels from this device." }] : [])]
 
     function host(address) { return address.replace(/^https?:\/\//, "").replace(/:47853$/, "") }
+    function letIn() {
+        choices.ask("Add Another Device", "On the other device, open Settings and choose Add a Recorder.\n\nAddress:  " + host(backend.recorderAddress) + "\nPairing code:  " + backend.recorderCode
+            + "\n\nThe code works for one device, then there is a new one here.", [{ name: "Done", run: () => {} }])
+    }
+    function putOut() {
+        choices.ask("Remove a Device", "It can't see or change recordings any more until it is paired again.", backend.recorderDevices.filter(d => !d.you)
+            .map(d => ({ name: d.name || "Unnamed device", run: () => backend.unpairDevice(d.id) })).concat([{ name: "Cancel", run: () => {} }]))
+    }
     function recorder() {
+        const others = backend.recorderDevices.filter(d => !d.you)
         if (backend.hasRecorder)
-            return choices.ask("Recorder", backend.recorderInfo, [{ name: "Send It My TV Sources", note: "After you changed a login or added a source here.", run: () => backend.sendSources() },
+            return choices.ask("Recorder", backend.recorderInfo + (others.length ? "\nAlso paired: " + others.map(d => d.name || "Unnamed device").join(", ") : ""), [
+                ...(backend.recorderCode ? [{ name: "Add Another Device", note: "Shows the pairing code.", run: letIn }] : []),
+                ...(others.length ? [{ name: "Remove a Device", run: putOut }] : []), { name: "Send It My TV Sources", note: "After you changed a login or added a source here.", run: () => backend.sendSources() },
                 { name: "Disconnect", note: "It keeps its schedule and recordings.", run: () => backend.removeRecorder() }, { name: "Cancel", run: () => {} }])
         keyboard.open("Address of the recorder", backend.recorderFound ? host(backend.recorderFound) : "", false, null, (ok, address) => {
             focusContent()
-            if (ok && address) Qt.callLater(() => keyboard.open("Pairing code, from the recorder's log", "", false, null, (ok, code) => { if (ok && code) backend.addRecorder(address, code); focusContent() }))
+            if (ok && address) Qt.callLater(() => keyboard.open("Pairing code, from the recorder's log or a paired device", "", false, null, (ok, code) => { if (ok && code) backend.addRecorder(address, code); focusContent() }))
         })
     }
     property string last // used; some choices bring other rows along, also later

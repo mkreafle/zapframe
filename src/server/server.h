@@ -37,7 +37,7 @@ private:
     void apply(); // settings to the recorder
     void save();
 
-    QString m_config, m_folder, m_id, m_name, m_code;
+    QString m_config, m_folder, m_id, m_name, m_code, m_asking;
     int m_misses = 0;
     qint64 m_lockedUntil = 0;
     QJsonObject m_devices; // hash of the token -> name

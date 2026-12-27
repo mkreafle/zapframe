@@ -62,6 +62,9 @@ class Backend : public QObject
     Q_PROPERTY(bool hasRecorder READ hasRecorder NOTIFY recordingsChanged)
     Q_PROPERTY(bool recorderReached READ recorderReached NOTIFY recordingsChanged)
     Q_PROPERTY(QString recorderInfo READ recorderInfo NOTIFY recordingsChanged)
+    Q_PROPERTY(QString recorderAddress READ recorderAddress NOTIFY recordingsChanged)
+    Q_PROPERTY(QString recorderCode READ recorderCode NOTIFY recordingsChanged) // to pair one more device
+    Q_PROPERTY(QVariantList recorderDevices READ recorderDevices NOTIFY recordingsChanged) // id, name, you
     Q_PROPERTY(QString recorderFound READ recorderFound NOTIFY recorderFoundChanged) // an address on this network
     Q_PROPERTY(bool markCommercials READ markCommercials WRITE setMarkCommercials NOTIFY preferencesChanged)
     Q_PROPERTY(int hiddenCount READ hiddenCount NOTIFY hiddenChanged)
@@ -111,6 +114,9 @@ public:
     bool hasRecorder() const { return m_remote.active(); }
     bool recorderReached() const { return m_remote.reached(); }
     QString recorderInfo() const;
+    QString recorderAddress() const { return m_remote.address(); }
+    QString recorderCode() const { return m_remote.code(); }
+    QVariantList recorderDevices() const { return m_remote.devices(); }
     QString recorderFound() const { return m_recorderFound; }
     bool markCommercials() const { return m_settings.value("recordings/markCommercials", true).toBool(); }
     void setMarkCommercials(bool v) { set("recordings/markCommercials", v); placeRecordings(); tellRecorder(); }
@@ -162,6 +168,7 @@ public:
     Q_INVOKABLE void addRecorder(const QString &address, const QString &code); // recorderAdded or notice follows
     Q_INVOKABLE void sendSources(); // so that the recorder can record the same channels
     Q_INVOKABLE void removeRecorder();
+    Q_INVOKABLE void unpairDevice(const QString &id) { m_remote.post(QStringLiteral("/unpair"), {{"device", id}}, telling()); }
     Q_INVOKABLE void watchRecorder(bool close) { m_remote.setClose(close); } // whether its list is on screen
     Q_INVOKABLE void stopRecording(const QString &recording); // or take it off the plan
     Q_INVOKABLE void deleteRecording(const QString &recording);

@@ -90,8 +90,10 @@ struct Recorder::Job
                 file.reset();
             else if (!local && file)
                 written = at;
-            if (file)
+            if (file) {
+                size = at + (local ? qMax<qint64>(r.base, 0) : 0); // with what was there before a restart
                 return;
+            }
             say(QStringLiteral("Zapper can't write to the recordings folder."));
         };
         const auto put = [&](const char *data, qint64 n) {
