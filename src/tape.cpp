@@ -1,4 +1,6 @@
 #include "tape.h"
+#include <QDeadlineTimer>
+#include <limits>
 #include <algorithm>
 #include <cstring>
 
@@ -103,10 +105,19 @@ void Tape::packet(const char *data, qint64 at, qint64 now)
                 m_tables[at] = t;
         }
     }
-    if (starts && adaptation > 1 && p[5] & 0x40 && 4 + adaptation + 4 < kPacket) {
-        const uchar *pes = p + 4 + adaptation;
+    if (starts && p[3] & 0x10 && 4 + adaptation + 4 < kPacket) {
+        const uchar *pes = p + 4 + adaptation, *stop = p + kPacket;
         const bool video = !pes[0] && !pes[1] && pes[2] == 1 && (pes[3] & 0xf0) == 0xe0; // sound may be marked as well
-        if (video)
+        bool key = video && adaptation > 1 && p[5] & 0x40;
+        // Not everybody marks them. The description of the picture in front of one is enough: H.264's, or MPEG-2's.
+        for (const uchar *b = pes + 9; video && !key && b + 4 <= stop; ++b) {
+            if (b[0] || b[1] || b[2] != 1)
+                continue;
+            key = b[3] == 0xb3 || (b[3] < 0x80 && b[3] & 0x60 && (b[3] & 31) == 7);
+            if (!b[3] || (b[3] < 0x80 && ((b[3] & 31) == 1 || (b[3] & 31) == 5)))
+                break; // the picture itself
+        }
+        if (key)
             m_marks.push_back({at, now, true});
     }
 }
@@ -276,6 +287,22 @@ qint64 Tape::startAt(qint64 time) const
         if (it->key && it->at >= first)
             return it->at;
     return qMax(first, plain->at);
+}
+
+qint64 Tape::nextKey(qint64 offset, int wait, const std::atomic_bool &stop) const
+{
+    QMutexLocker l(&m_lock);
+    const QDeadlineTimer until(wait);
+    for (;;) {
+        const auto cut = std::upper_bound(m_cuts.begin(), m_cuts.end(), offset);
+        const qint64 end = cut == m_cuts.end() ? std::numeric_limits<qint64>::max() : *cut;
+        for (auto m = std::lower_bound(m_marks.begin(), m_marks.end(), offset, [](const Mark &x, qint64 o) { return x.at < o; }); m != m_marks.end() && m->at < end; ++m)
+            if (m->key)
+                return m->at;
+        if (m_closed || stop || until.hasExpired() || end != std::numeric_limits<qint64>::max())
+            return -1;
+        m_more.wait(&m_lock, 100);
+    }
 }
 
 qint64 Tape::lastCut() const

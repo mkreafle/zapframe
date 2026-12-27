@@ -144,6 +144,8 @@ struct Reader {
     qint64 start, at;
     QByteArray head; // programme tables, so that the picture comes at once
     std::atomic_bool stop = false;
+    // The Frame's decoder waits for ever, and mpv and Zapper with it, when it is given much from before the first key frame.
+    bool toKey = hasFrameDecoder();
 };
 
 // And of a recording, on this device or a share.
@@ -238,6 +240,12 @@ Player::Player(QQuickItem *parent)
         info->cookie = r;
         info->read_fn = [](void *c, char *to, uint64_t most) -> int64_t {
             auto *r = static_cast<Reader *>(c);
+            if (std::exchange(r->toKey, false))
+                if (const qint64 key = r->tape->nextKey(r->at, 12000, r->stop); key > r->at)
+                    if (const QByteArray tables = r->tape->tables(key); !tables.isEmpty()) {
+                        r->at = key;
+                        r->head = tables;
+                    }
             if (!r->head.isEmpty()) {
                 const qint64 n = qMin<qint64>(most, r->head.size());
                 memcpy(to, r->head.constData(), n);

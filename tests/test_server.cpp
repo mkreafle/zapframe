@@ -45,6 +45,13 @@ private slots:
         QVERIFY(s.listen(0, QHostAddress::LocalHost));
         Remote r;
         QCOMPARE(s.code().size(), 6);
+        const auto page = [&] {
+            QNetworkAccessManager net;
+            QNetworkReply *reply = net.get(QNetworkRequest(QUrl(address(s) + "/")));
+            [&] { QTRY_VERIFY(reply->isFinished()); }();
+            return QString::fromUtf8(reply->readAll());
+        };
+        QVERIFY(page().contains(s.code())); // for the first device only
         const QString code = s.code(), wrong = code == "000000" ? "111111" : "000000";
         r.use(address(s), "nonsense");
         QVERIFY(post(r, "/stop", {{"id", "x"}}).contains("isn't paired"));
@@ -54,6 +61,7 @@ private slots:
         const QString token = pair(r, s, code);
         QCOMPARE(token.size(), 64);
         QVERIFY(s.code() != code); // another one for the next device
+        QVERIFY(page().contains("Zapper Recorder") && !page().contains(s.code()));
         r.use(address(s), token);
         QTRY_VERIFY(r.reached());
         QFile f(d + "/config/recorder.json");
@@ -229,7 +237,6 @@ private slots:
             return all;
         };
         QVERIFY(send("GET / HTTP/1.1\r\n\r\n").startsWith("HTTP/1.1 200"));
-        QVERIFY(!send("GET / HTTP/1.1\r\n\r\n").contains(s.code().toUtf8()));
         QVERIFY(send("GET /state HTTP/1.1\r\n\r\n").startsWith("HTTP/1.1 401"));
         QVERIFY(send("x\r\n\r\n").startsWith("HTTP/1.1 400"));
         QVERIFY(send("POST /pair HTTP/1.1\r\nContent-Length: -5\r\n\r\n").startsWith("HTTP/1.1 400"));

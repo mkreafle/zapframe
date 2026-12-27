@@ -33,6 +33,9 @@ public:
     qint64 endTime() const;
     qint64 timeAt(qint64 offset) const;
     qint64 startAt(qint64 time) const; // where to start reading for that time: a key frame if they are marked
+    // The first key frame from there on. Waits up to so many ms for one, or until stop becomes true; -1 if there is none
+    // before the next interruption.
+    qint64 nextKey(qint64 offset, int wait, const std::atomic_bool &stop) const;
     qint64 cutAfter(qint64 offset) const; // the next interruption, or -1
     qint64 lastCut() const; // where the current connection began
     bool onStorage() const; // false while everything is in memory
@@ -59,7 +62,8 @@ private:
     static QString name(int file);
 
     mutable QMutex m_lock;
-    QWaitCondition m_more, m_work;
+    mutable QWaitCondition m_more;
+    QWaitCondition m_work;
     std::deque<Piece> m_pieces;
     std::deque<Mark> m_marks;
     std::deque<qint64> m_cuts;

@@ -420,6 +420,11 @@ Result scan(StorageFile &file, const std::atomic_bool &stop)
     out.logo = !logo.isEmpty();
     out.bare = withoutLogo(logo, Edges::kEvery, out.gaps, out.length);
     out.breaks = combine(out.bare, find(out.gaps, out.length));
+    double all = 0;
+    for (const auto &[from, to] : std::as_const(out.breaks))
+        all += to - from;
+    if (all > out.length * 0.9) // that is no commercial but the whole recording
+        out.breaks.clear();
     out.ok = true;
     return out;
 }

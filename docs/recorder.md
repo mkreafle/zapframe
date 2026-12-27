@@ -20,7 +20,8 @@ You need a server that runs Docker containers, on the same network as your devic
 2. On the **Docker** page choose **Add Container**, and pick **zapper-recorder** under **Template**.
 3. Set **Recordings** to a folder for them, such as `/mnt/user/media/tv-recordings`. **Settings** can stay as it is.
 4. Choose **Apply**.
-5. Click the container's icon and choose **Logs**. The pairing code is in there.
+5. Click the container's icon and choose **WebUI**. The page shows the pairing code until the first device is paired. Later codes are on
+   paired devices, and in the container's **Logs**.
 
 ## Install elsewhere
 
@@ -41,7 +42,7 @@ services:
       - /path/to/recordings:/recordings
 ```
 
-`docker compose logs zapper-recorder` shows the pairing code.
+The pairing code is on the page `http://<server>:47853` until the first device is paired, and in `docker compose logs zapper-recorder`.
 
 ## Pair your devices
 

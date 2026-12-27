@@ -58,6 +58,37 @@ private slots:
         QVERIFY(t.startAt(0) >= t.begin());
         QVERIFY(t.timeAt(t.begin()) >= 1000);
     }
+    void keyFrames()
+    {
+        Tape t(20 << 20);
+        const std::atomic_bool go = false, stop = true;
+        QCOMPARE(t.nextKey(0, 0, go), -1);
+        const auto add = [&](const QByteArray &p) { t.append(p.constData(), p.size(), 1000); };
+        const auto picture = [](char kind) { // without the mark
+            QByteArray p = packet(0x100, 1);
+            p[1] = char(p[1] | 0x40);
+            p.replace(4, 15, QByteArray::fromHex("000001e000008000000000000109f0")); // and an access unit delimiter
+            p.replace(20, 3, QByteArray::fromHex("000001"));
+            p[23] = kind;
+            return p;
+        };
+        for (int i = 0; i < 5; ++i)
+            add(packet(0x100, i));
+        add(picture(char(0x41))); // a picture that needs others
+        QCOMPARE(t.nextKey(0, 0, go), -1);
+        add(picture(char(0x67)));
+        QCOMPARE(t.nextKey(0, 0, go), 6 * 188);
+        QCOMPARE(t.nextKey(7 * 188, 60000, stop), -1);
+        add(picture(char(0xb3)));
+        add(packet(0x100, 8, true));
+        QCOMPARE(t.nextKey(6 * 188 + 1, 0, go), 7 * 188);
+        QCOMPARE(t.nextKey(8 * 188, 0, go), 8 * 188);
+        t.cut();
+        add(packet(0x100, 9, true));
+        QCOMPARE(t.nextKey(8 * 188 + 1, 60000, go), -1); // not beyond an interruption
+        QCOMPARE(t.nextKey(9 * 188, 0, go), 9 * 188);
+    }
+
     void cuts()
     {
         Tape t(64 << 20);

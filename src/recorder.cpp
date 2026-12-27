@@ -57,6 +57,9 @@ struct Recorder::Job
         QByteArray buffer(1 << 20, Qt::Uninitialized);
         qint64 have = 0;
         qint64 offset = from, until = -1;
+        // Players do better with a file that begins with a whole picture, and some hang without one.
+        if (const qint64 key = tape->nextKey(offset, 12000, enough); key > offset && !tape->tables(key).isEmpty())
+            offset = key;
         QByteArray head = tape->tables(offset);
 
         const auto openFile = [&] {

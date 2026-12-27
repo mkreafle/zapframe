@@ -275,7 +275,7 @@ Server::Reply Server::answer(const Request &q, const QHostAddress &)
     return {200, state()};
 }
 
-QByteArray Server::page() const // for the WebUI button in Unraid; nothing in it is private
+QByteArray Server::page() const // for the WebUI button in Unraid
 {
     int planned = 0, running = 0;
     for (const Recording &r : m_recorder.recordings()) {
@@ -285,8 +285,11 @@ QByteArray Server::page() const // for the WebUI button in Unraid; nothing in it
     return QStringLiteral("<!doctype html><meta name=viewport content='width=device-width'><title>Zapper Recorder</title>"
         "<style>body{background:#111418;color:#e1e2e8;font:18px/1.5 sans-serif;max-width:36em;margin:4em auto;padding:0 1em}h1{color:#a0cafd;font-weight:500}</style>"
         "<h1>Zapper Recorder</h1><p>Version %1. %2 recording now, %3 scheduled, %4 paired.</p>"
-        "<p>To add a device, open Zapper on it and choose <b>Add a Recorder</b> in Settings. The pairing code is in this container's log, and on every device that is paired already: Settings, Recorder, Add Another Device.</p>")
-        .arg(QStringLiteral(APP_VERSION)).arg(running).arg(planned).arg(m_devices.size()).toUtf8();
+        "<p>To add a device, open Zapper on it and choose <b>Add a Recorder</b> in Settings. %5</p>")
+        .arg(QStringLiteral(APP_VERSION)).arg(running).arg(planned).arg(m_devices.size())
+        // Anybody on the network can open this page, so it only helps with the first device.
+        .arg(m_devices.isEmpty() ? QStringLiteral("The pairing code is <b>%1</b>.").arg(m_code)
+                                 : QStringLiteral("The pairing code is on every device that is paired already, under Settings, Recorder, Add Another Device, and in this container's log.")).toUtf8();
 }
 
 void Server::accept()
