@@ -339,6 +339,32 @@ private slots:
         QVERIFY(qAbs(scan.length - 8) < 0.2);
     }
 
+    void convertingFails() // then the original stays, and it says so
+    {
+        const QString d = fresh();
+        QDir().mkpath(d + "/library/Movies/X");
+        QFile ts(d + "/library/Movies/X/X.ts");
+        if (!make(ts.fileName(), {"-c:v", "mpeg2video", "-c:a", "mp2"}))
+            QSKIP("needs ffmpeg");
+        const qint64 size = ts.size();
+        QFile inTheWay(d + "/library/.zapper-recording");
+        QVERIFY(inTheWay.open(QIODevice::WriteOnly));
+        Recording r;
+        r.id = "x"; r.state = Recording::Done; r.path = "Movies/X/X"; r.programme.title = "X"; r.scanned = r.convert = true;
+        QFile f(d + "/plan.json");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(QJsonObject{{"recordings", QJsonArray{r.toJson()}}}).toJson());
+        f.close();
+        Recorder rec(d + "/plan.json");
+        auto set = settings(d);
+        set.convert = true;
+        rec.setSettings(set);
+        QTRY_VERIFY(rec.find("x")->problem.contains("couldn't be converted"));
+        QCOMPARE(rec.find("x")->video(), "Movies/X/X.ts");
+        QVERIFY(rec.find("x")->convert); // another try later
+        QCOMPARE(ts.size(), size);
+    }
+
     void convertingChanges() // of the format in the middle, which only the original can hold
     {
         const QString d = fresh();

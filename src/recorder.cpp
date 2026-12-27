@@ -383,12 +383,18 @@ void Recorder::scanNext()
             r->old = std::exchange(r->kind, done->converted.extension);
             r->size = done->size;
             r->convert = false;
+            r->problem.clear();
             save(); // before the old one goes
+            emit converted(r->id);
         } else if (done->converted.state == Convert::Result::Unfit) {
             r->convert = false;
+            r->problem = QStringLiteral("This stays a TS file, because its format changes in the middle or isn't known.");
+            emit converted(r->id);
         } else {
             ++m_misses[r->id];
             m_scanAt = now() + 300;
+            r->problem = QStringLiteral("This couldn't be converted and is still a TS file. There may be too little space, or Zapper can't write to the recordings folder.");
+            emit converted(r->id);
         }
         if (done->reached)
             changedLater();

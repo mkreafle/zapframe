@@ -62,6 +62,7 @@ signals:
     void changed();
     void started(const QString &id);
     void finished(const QString &id); // in the library, or failed
+    void converted(const QString &id); // or not, then it has a problem
 
 private:
     struct Job;

@@ -57,6 +57,10 @@ Server::Server(const QString &config, const QString &recordings, QObject *parent
                 m_udp.writeDatagram(QJsonDocument(QJsonObject{{"zapperRecorder", 1}, {"id", m_id}, {"name", m_name}, {"port", int(m_tcp.serverPort())}}).toJson(QJsonDocument::Compact), from, port);
         }
     });
+    connect(&m_recorder, &Recorder::converted, this, [this](const QString &id) {
+        if (const auto *r = m_recorder.find(id))
+            qInfo("%s: %s %s", r->problem.isEmpty() ? "Converted" : "Not converted", qUtf8Printable(r->programme.title), qUtf8Printable(r->problem));
+    });
     connect(&m_recorder, &Recorder::started, this, [this](const QString &id) { if (const auto *r = m_recorder.find(id)) qInfo("Recording: %s", qUtf8Printable(r->programme.title)); });
     connect(&m_recorder, &Recorder::finished, this, [this](const QString &id) {
         if (const auto *r = m_recorder.find(id))
