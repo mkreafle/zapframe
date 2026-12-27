@@ -49,7 +49,8 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
   and never opens the address itself.
 - **Slow shares.** Closing a large file on a network share can take over 20 seconds. All file work happens off the main thread, and a
   recording goes to this device while its share is away.
-- **Recorder.** Devices hold a random token and the recorder only its hash. A pairing code works once. `/`, `/zapper` and `/pair` are
+- **Recorder.** Devices hold a random token and the recorder only its hash. A pairing code works once. A device only changes to the recorder's other
+  address after `/zapper` there gave the same id, so that a stranger's network never gets the token. `/`, `/zapper` and `/pair` are
   the only addresses that answer without a token. It must never log stream addresses, which contain the login.
 - **Commercials.** A break needs black and silence at its edges; a missing channel logo in between confirms it. Black bars
   are removed first, because their edges look like a logo.

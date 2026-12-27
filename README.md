@@ -98,7 +98,8 @@ running. There are two ways to record:
 - **This device** records while Zapper is open and the device is awake. Recordings go to `Videos/Zapper`, or to an SMB share if you choose
   **Network** under **Settings > Recordings Folder**. If the share goes away, they wait on the device until it is back.
 - **[Zapper Recorder](docs/recorder.md)** runs on a server and records whether your devices are on or not. All paired devices
-  share its schedule and recordings. Once you add it, it does all the recording.
+  share its schedule and recordings. Once you add it, it does all the recording. It works
+  [away from home with Tailscale](docs/recorder.md#away-from-home-with-tailscale) too.
 
 Recordings are sorted into `Movies` and `Shows` folders with descriptions and pictures, so Jellyfin, Plex and Kodi can use them
 as they are. Commercial breaks are looked for afterwards and marked in files next to the video, which isn't changed itself. See

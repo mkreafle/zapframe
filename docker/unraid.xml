@@ -15,4 +15,5 @@
   <Config Name="Settings" Target="/config" Default="/mnt/user/appdata/zapper-recorder" Mode="rw" Description="Schedule and settings. Holds your TV login, so keep it private." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/zapper-recorder</Config>
   <Config Name="PUID" Target="PUID" Default="99" Description="User that owns the recordings" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Description="Group that owns the recordings" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="Tailscale address" Target="ZAPPER_ADDRESS" Default="" Description="Only if the log doesn't show an address for away from home: the server's Tailscale address" Type="Variable" Display="advanced" Required="false" Mask="false"/>
 </Container>

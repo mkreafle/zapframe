@@ -56,6 +56,25 @@ You can pair as many devices as you like. The code works once. For the next devi
 
 Changed your login or added a source? Choose **Settings > Recorder > Send It My TV Sources** again.
 
+## Away from home, with Tailscale
+
+[Tailscale](https://tailscale.com) lets your devices reach the recorder from anywhere without opening it to the internet.
+
+1. Install Tailscale on the server itself, not only in another container. On Unraid that is the Tailscale plugin from **Apps**.
+2. Install Tailscale on the device you travel with, and sign in to the same account.
+3. Pair the device as described above, best while you are at home.
+
+That is all. The recorder tells paired devices its Tailscale address, and they change to it when the home address doesn't answer, and back
+again. The first time, that can take half a minute.
+
+To pair a device while away, type the recorder's Tailscale name or address, because it can't be found by itself there. The address is in the
+recorder's log ("Away from home") and under **Settings > Recorder > Add Another Device** on a paired Zapper.
+
+- If the recorder's log doesn't show an address, set `ZAPPER_ADDRESS` to it, see [Settings](#settings).
+- This is only about the recorder. To watch live TV away from home, your IPTV server's address must work there as well.
+- The recorder uses the TV addresses that your devices send it, so those have to work on the server. An address from home does. A Tailscale name may not work
+  inside the container; use the number.
+
 ## Record
 
 Choose a programme in the guide, or open the options while watching, then **Record**, **Record Every Episode** or
@@ -98,6 +117,7 @@ While it records, the video is in the hidden folder `.zapper-recording`. Leave t
 | `UMASK` | Permissions of new files | 000 |
 | `TZ` | Time zone; Unraid sets it by itself | UTC |
 | `ZAPPER_NAME` | Name shown in Zapper, taken at the first start | The server's name |
+| `ZAPPER_ADDRESS` | Address for devices away from home, such as `100.64.0.5` | The server's Tailscale address |
 | `ZAPPER_PORT` | Port for devices (TCP) and for being found (UDP) | 47853 |
 
 How much longer than the guide says it records is set in Zapper under **Record Longer**, for all devices.
@@ -105,7 +125,7 @@ How much longer than the guide says it records is set in Zapper under **Record L
 ## Safety
 
 - The settings folder holds your TV login, unencrypted. Don't share it or put it in a public share.
-- Devices talk to the recorder without encryption. **Don't open its port to the internet.** Use a VPN from outside.
+- Devices talk to the recorder without encryption. **Don't open its port to the internet.** Use [Tailscale](#away-from-home-with-tailscale) or another VPN from outside.
 - Anyone who has a paired device can see, schedule and delete recordings.
 
 ## If something doesn't work
