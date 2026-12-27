@@ -21,6 +21,14 @@ FocusScope {
     readonly property var hovered: under?.modelData ?? null
     readonly property var shown: hovered ?? selected
 
+    // What is on is watched; what is still to come can be asked for.
+    readonly property bool later: !!selected && selected.start > nowSecs
+    readonly property bool reminded: { backend.reminders; return later && backend.hasReminder(backend.source, selectedId, selected.start) }
+    function pick(id, p) {
+        if (p && p.start > Date.now() / 1000) backend.toggleReminder(backend.source, id, p.start)
+        else picked(id)
+    }
+
     function slot(t) { return Math.floor(t / 1800) * 1800 }
     function open() {
         cursor = Date.now() / 1000
@@ -122,12 +130,19 @@ FocusScope {
                             visible: parent.width > 30
                             verticalAlignment: Text.AlignVCenter
                             text: (modelData.start < guide.from ? "◂ " : "") + modelData.title
+                            rightPadding: bell.visible ? 22 : 0
                             color: chosen && rows.activeFocus ? Theme.primaryInk : airing ? Theme.secondaryInk : Theme.dim; font.pixelSize: 17
+                        }
+                        Icon {
+                            id: bell
+                            visible: { backend.reminders; return parent.width > 50 && backend.hasReminder(backend.source, row.channelId, modelData.start) }
+                            anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            name: "notifications"; size: 20; color: chosen && rows.activeFocus ? Theme.primaryInk : Theme.primary
                         }
                         Hover {
                             onHoveredChanged: if (hovered) guide.under = parent; else if (guide.under === parent) guide.under = null
                         }
-                        TapHandler { onTapped: { rows.currentIndex = row.index; guide.cursor = Math.max(begin, guide.nowSecs); guide.picked(row.channelId) } }
+                        TapHandler { onTapped: { rows.currentIndex = row.index; guide.cursor = Math.max(begin, guide.nowSecs); guide.pick(row.channelId, modelData) } }
                     }
                 }
             }
@@ -135,7 +150,7 @@ FocusScope {
         Keys.onPressed: e => {
             e.accepted = true
             const p = guide.selected
-            if (Theme.isOk(e)) { if (!e.isAutoRepeat && count) guide.picked(guide.selectedId) }
+            if (Theme.isOk(e)) { if (!e.isAutoRepeat && count) guide.pick(guide.selectedId, p) }
             else if (e.key === Qt.Key_Right) guide.moveTo(p ? p.stop : guide.cursor + 1800)
             else if (e.key === Qt.Key_Left) {
                 // Nothing earlier than now to show, so Left goes to the rail.

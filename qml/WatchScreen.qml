@@ -15,6 +15,10 @@ FocusScope {
     signal toggleFavourite
     signal toggleFullScreen
     signal louder(int by)
+    signal sleepChanged(int by)
+    signal again
+    property string sleepText: "Off"
+    property bool slept: false // the timer stopped playback
     property bool fullScreen
 
     readonly property bool settled: player.state === Player.Playing
@@ -32,11 +36,13 @@ FocusScope {
     readonly property var optionItems: [
         { name: "Audio", value: selectedLabel(player.audioTracks) },
         { name: "Subtitles", value: player.subtitleTracks.length ? selectedLabel(player.subtitleTracks) : "None on this channel" },
-        { name: "Picture", value: ["Fit", "Zoom", "Stretch"][player.pictureMode] }]
+        { name: "Picture", value: ["Fit", "Zoom", "Stretch"][player.pictureMode] },
+        { name: "Sleep Timer", value: sleepText }]
     function change(index, by) {
         if (index === 0) cycle("audio", player.audioTracks, by)
         else if (index === 1) cycle("sub", player.subtitleTracks, by)
-        else player.pictureMode = (player.pictureMode + by + 3) % 3
+        else if (index === 2) player.pictureMode = (player.pictureMode + by + 3) % 3
+        else sleepChanged(by)
     }
 
     Timer { id: hide; interval: 5000; onTriggered: if (barMouse.hovered) restart(); else watch.banner = false }
@@ -53,7 +59,8 @@ FocusScope {
             else if (Theme.isBack(e) || e.key === Qt.Key_Menu || e.key === Qt.Key_O) options = false
             return
         }
-        if (ok && player.state === Player.Failed) player.retry()
+        if (ok && slept) again()
+        else if (ok && player.state === Player.Failed) player.retry()
         else if (ok || (e.key === Qt.Key_I && !e.isAutoRepeat)) { if (banner) banner = false; else flash() }
         else if (e.key === Qt.Key_Up || e.key === Qt.Key_PageUp || e.key === Qt.Key_BracketRight) zap(1)
         else if (e.key === Qt.Key_Down || e.key === Qt.Key_PageDown || e.key === Qt.Key_BracketLeft) zap(-1)
@@ -79,6 +86,7 @@ FocusScope {
             if (e.button !== Qt.LeftButton) { watch.options = false; watch.openBrowse() }
             else if (watch.options) watch.options = false
             else if (!desktop.active) { if (watch.banner) watch.openBrowse(); else watch.flash() }
+            else if (watch.slept) watch.again()
             else if (watch.player.state === Player.Failed) watch.player.retry()
             else if (watch.banner) watch.banner = false
             else watch.flash()
@@ -89,12 +97,13 @@ FocusScope {
 
     Column {
         anchors.centerIn: parent
-        visible: !watch.settled && watch.player.state !== Player.Stopped
+        visible: !watch.settled && (watch.slept || watch.player.state !== Player.Stopped)
         spacing: 14
         Label {
             anchors.horizontalCenter: parent.horizontalCenter
             style: Text.Outline; styleColor: "#a0000000"
             text: {
+                if (watch.slept) return "The sleep timer stopped playback"
                 switch (watch.player.state) {
                 case Player.Loading: return "Tuning…"
                 case Player.Buffering: return "Buffering…"
@@ -109,12 +118,12 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             readonly property bool failed: watch.player.state === Player.Failed
             id: reason
-            visible: failed || slow || backend.streamProblem
+            visible: failed || slow || watch.slept || backend.streamProblem
             property bool slow: false
             readonly property bool loading: watch.player.state === Player.Loading
             onLoadingChanged: slow = false
             Timer { interval: 5000; running: reason.loading; onTriggered: reason.slow = true }
-            text: [backend.streamProblem || (slow ? "Some channels need a moment to start." : ""), failed ? "Press " + (gamepad.inUse ? gamepad.words.A ?? "A" : "Enter") + " to try again, or change channel." : ""].filter(t => t).join("\n")
+            text: watch.slept ? "Press " + (gamepad.inUse ? gamepad.words.A ?? "A" : "Enter") + " to watch again." : [backend.streamProblem || (slow ? "Some channels need a moment to start." : ""), failed ? "Press " + (gamepad.inUse ? gamepad.words.A ?? "A" : "Enter") + " to try again, or change channel." : ""].filter(t => t).join("\n")
             horizontalAlignment: Text.AlignHCenter; lineHeight: 1.3
             color: Theme.dim; font.pixelSize: 20
         }

@@ -27,6 +27,9 @@ Backend::Backend(QObject *parent) : QObject(parent)
 
     m_clock.callOnTimeout(this, [this] { m_channels.refreshNow(); });
     m_clock.start(30s);
+    m_reminders = Reminders::load(m_settings.value("reminders").toByteArray());
+    m_reminderTimer.callOnTimeout(this, &Backend::checkReminders);
+    m_reminderTimer.start(5s);
     m_guideTimer.callOnTimeout(this, &Backend::loadGuide);
     m_guideTimer.setInterval(3h);
     if (hasSource())
@@ -77,8 +80,12 @@ void Backend::enterSource(const QString &source)
     const QList<int> favourites = loadIds("favourites");
     m_favourites = QSet<int>(favourites.begin(), favourites.end());
     m_recent = loadIds("recent");
+    const QList<int> hidden = loadIds("hidden");
+    m_hidden = QSet<int>(hidden.begin(), hidden.end());
     m_channels.setFavourites(m_favourites);
     m_channels.setRecent(m_recent);
+    m_channels.setHidden(m_hidden);
+    emit hiddenChanged();
 }
 
 void Backend::clearChannels()
@@ -281,6 +288,8 @@ void Backend::login(const QString &server, const QString &user, const QString &p
         if (a.server != m_settings.value("idsServer").toString()) {
             m_settings.remove("favourites");
             m_settings.remove("recent");
+            m_settings.remove("hidden");
+            forgetReminders(QStringLiteral("iptv"));
             m_settings.setValue("idsServer", a.server);
         }
         clearChannels();
@@ -303,6 +312,7 @@ void Backend::logout()
 {
     m_account = {};
     m_settings.remove("account");
+    forgetReminders(QStringLiteral("iptv"));
     saveSettings();
     if (m_source == u"iptv") {
         QFile::remove(guideCachePath());
@@ -337,6 +347,8 @@ void Backend::tryPlaylist(QList<QUrl> addresses, const QString &epgUrl)
             if (address != m_playlistUrl) { // another list, other channels
                 m_settings.remove("playlist/favourites");
                 m_settings.remove("playlist/recent");
+                m_settings.remove("playlist/hidden");
+                forgetReminders(QStringLiteral("m3u"));
             }
             m_playlistUrl = address;
             m_playlistEpg = epgUrl;
@@ -366,6 +378,7 @@ void Backend::removePlaylist()
     m_playlistEpg.clear();
     m_playlistGuide.clear();
     m_settings.remove("playlist");
+    forgetReminders(QStringLiteral("m3u"));
     saveSettings();
     if (m_source == u"m3u") {
         QFile::remove(guideCachePath());
@@ -594,6 +607,110 @@ void Backend::toggleFavourite(int id)
         m_favourites.insert(id);
     saveIds("favourites", m_favourites.values());
     m_channels.setFavourites(m_favourites);
+}
+
+void Backend::toggleHidden(int id)
+{
+    if (!m_hidden.remove(id))
+        m_hidden.insert(id);
+    saveIds("hidden", m_hidden.values());
+    m_channels.setHidden(m_hidden);
+    emit hiddenChanged();
+}
+
+void Backend::showAllChannels()
+{
+    m_hidden.clear();
+    saveIds("hidden", {});
+    m_channels.setHidden(m_hidden);
+    emit hiddenChanged();
+}
+
+int Backend::hiddenCount() const // of the channels that still exist
+{
+    return int(std::count_if(m_hidden.begin(), m_hidden.end(), [this](int id) { return m_channels.find(id); }));
+}
+
+QVariantList Backend::allChannels() const
+{
+    QVariantList out;
+    for (const Channel &c : m_channels.all())
+        out << QVariantMap{{"id", c.id}, {"num", c.number}, {"name", c.name}, {"logo", c.logo}};
+    return out;
+}
+
+QVariantList Backend::search(const QString &text) const
+{
+    QVariantList out;
+    for (const ChannelModel::Hit &hit : m_channels.search(text, QDateTime::currentSecsSinceEpoch())) {
+        const Channel *c = m_channels.find(hit.channel);
+        QVariantMap map{{"id", c->id}, {"num", c->number}, {"name", c->name}, {"logo", c->logo}, {"source", m_source}, {"start", hit.programme.start}};
+        if (hit.programme.start) {
+            map["title"] = hit.programme.title;
+            map["subtitle"] = Epg::episodeLine(hit.programme);
+            map["desc"] = hit.programme.desc;
+            map["stop"] = hit.programme.stop;
+        }
+        out << map;
+    }
+    return out;
+}
+
+static QVariantMap pack(const Reminder &r)
+{
+    return {{"id", r.channel}, {"num", r.number}, {"name", r.name}, {"logo", r.logo}, {"source", r.source}, {"title", r.title},
+            {"subtitle", r.subtitle}, {"desc", r.desc}, {"start", r.start}, {"stop", r.stop}};
+}
+
+QVariantList Backend::reminders() const
+{
+    QVariantList out;
+    for (const Reminder &r : m_reminders)
+        out << pack(r);
+    return out;
+}
+
+bool Backend::hasReminder(const QString &source, int id, double start) const
+{
+    return std::any_of(m_reminders.begin(), m_reminders.end(), [&](const Reminder &r) { return r.is(source, id, qint64(start)); });
+}
+
+void Backend::toggleReminder(const QString &source, int id, double start)
+{
+    if (!m_reminders.removeIf([&](const Reminder &r) { return r.is(source, id, qint64(start)); })) {
+        const Channel *c = source == m_source ? m_channels.find(id) : nullptr;
+        if (!c)
+            return;
+        const QList<Programme> list = m_channels.programmes(id);
+        const int at = Epg::indexAt(list, qint64(start));
+        if (at < 0)
+            return;
+        const Programme &p = list[at];
+        Reminders::add(m_reminders, {m_source, id, p.start, p.stop, c->number, c->name, c->logo, p.title, Epg::episodeLine(p), p.desc});
+    }
+    saveReminders();
+}
+
+void Backend::saveReminders()
+{
+    m_settings.setValue("reminders", Reminders::save(m_reminders));
+    emit remindersChanged();
+}
+
+void Backend::forgetReminders(const QString &source)
+{
+    if (m_reminders.removeIf([&](const Reminder &r) { return r.source == source; }))
+        saveReminders();
+}
+
+void Backend::checkReminders()
+{
+    const qsizetype before = m_reminders.size();
+    const QList<Reminder> due = Reminders::takeDue(m_reminders, QDateTime::currentSecsSinceEpoch());
+    if (m_reminders.size() != before)
+        saveReminders();
+    for (const Reminder &r : due)
+        emit reminderDue(pack(r));
 }
 
 void Backend::markWatched(int id)

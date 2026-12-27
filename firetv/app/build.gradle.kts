@@ -6,8 +6,8 @@ android {
         applicationId = "net.shadoworks.zapper.tv"
         minSdk = 25
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.0.0"
+        versionCode = 16
+        versionName = "1.6.0"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
     // One key signs both kinds of build, so either installs over the other. It lives outside the project.

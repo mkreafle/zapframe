@@ -11,19 +11,42 @@ FocusScope {
     signal picked(int id)
     signal leaveLeft
 
+    // Searching and the reminders show programmes as well, in a list of their own.
+    readonly property bool finding: category === "search" || category === "reminders"
+    readonly property var hits: {
+        if (category === "reminders") return backend.reminders
+        if (category !== "search") return []
+        backend.guideRevision; backend.channels.count
+        return backend.search(search)
+    }
+    readonly property var hit: finding ? hits[Math.min(found.currentIndex, hits.length - 1)] ?? null : null
+    readonly property bool hitLater: { tick; return !!hit && hit.start > Date.now() / 1000 }
+    readonly property bool hitReminded: { backend.reminders; return hitLater && backend.hasReminder(hit.source, hit.id, hit.start) }
+    function takeHit() {
+        if (!hit) return
+        if (!hitLater) return picked(hit.id)
+        backend.toggleReminder(hit.source, hit.id, hit.start)
+        if (!hits.length) chips.forceActiveFocus()
+    }
+
     readonly property int sourceAt: backend.sources.findIndex(s => s.id === backend.source)
     readonly property var groups: (backend.sources.length > 1 && sourceAt >= 0
         ? [{ id: "source", name: backend.sources[sourceAt].name, icon: "swap" }] : []).concat([
         { id: "", name: "All" }, { id: "favourites", name: "Favourites", icon: "star" },
         { id: "recent", name: "Recent", icon: "history" }],
+        backend.reminders.length || category === "reminders" ? [{ id: "reminders", name: "Reminders", icon: "notifications" }] : [],
         backend.categories, [{ id: "search", name: search || "Search", icon: "search" }])
     readonly property int selectedId: { backend.channels.count; return backend.channels.idAt(list.currentIndex) }
     property int hoveredId: 0 // the mouse previews a channel without selecting it
-    readonly property var info: { tick; backend.guideRevision; return backend.channel(hoveredId || selectedId) }
+    readonly property var info: { tick; backend.guideRevision; 
+        if (!hit) return backend.channel(finding ? 0 : hoveredId || selectedId)
+        return hit.start ? { logo: hit.logo, num: hit.num, name: hit.name, now: hit } : backend.channel(hit.id)
+    }
 
     function setCategory(id) {
         category = id
-        backend.setFilter(id === "search" ? "" : id, id === "search" ? search : "")
+        backend.setFilter(finding ? "" : id, "")
+        found.currentIndex = 0
         chips.sync()
         list.currentIndex = Math.max(0, backend.channels.rowOf(currentId))
         list.positionViewAtIndex(list.currentIndex, ListView.Center)
@@ -39,9 +62,9 @@ FocusScope {
         if (row >= 0) list.currentIndex = row
         list.positionViewAtIndex(list.currentIndex, ListView.Center)
     }
-    function focusContent() { if (list.count) list.forceActiveFocus(); else chips.forceActiveFocus() }
+    function focusContent() { if (finding) { if (hits.length) found.forceActiveFocus(); else chips.forceActiveFocus() } else if (list.count) list.forceActiveFocus(); else chips.forceActiveFocus() }
     function startSearch() {
-        keyboard.open("Search channels", search, false, text => { search = text; setCategory("search") }, () => {
+        keyboard.open("Search channels and programmes", search, false, text => { search = text; setCategory("search") }, () => {
             if (!search) setCategory("")
             focusContent()
         })
@@ -95,13 +118,15 @@ FocusScope {
     Label {
         id: summary
         anchors { top: chips.bottom; topMargin: 10 }
-        text: list.count + (list.count === 1 ? " channel" : " channels") + " · " + (backend.guideStatus || "No guide yet")
+        text: browse.category === "reminders" ? "Zapper tells you when these start, as long as it is open."
+            : browse.category === "search" ? (browse.hits.length >= 200 ? "The first 200 results" : browse.hits.length + (browse.hits.length === 1 ? " result" : " results")) + " for “" + browse.search + "”"
+            : list.count + (list.count === 1 ? " channel" : " channels") + " · " + (backend.guideStatus || "No guide yet")
         color: Theme.dim; font.pixelSize: 16
     }
 
     ListView {
         id: list
-        focus: true
+        focus: true; visible: !browse.finding
         anchors { left: parent.left; top: summary.bottom; topMargin: 12; bottom: parent.bottom }
         width: 610; spacing: 8; clip: true
         model: backend.channels
@@ -172,6 +197,7 @@ FocusScope {
                 currentIndex = Math.min(row, count - 1)
                 if (!count) chips.forceActiveFocus()
             }
+            else if (e.key === Qt.Key_H) { if (!e.isAutoRepeat && count) { const row = currentIndex; backend.toggleHidden(browse.selectedId); currentIndex = Math.min(row, count - 1); if (!count) chips.forceActiveFocus() } }
             else if (e.key === Qt.Key_PageDown) currentIndex = Math.min(count - 1, currentIndex + 6)
             else if (e.key === Qt.Key_PageUp) currentIndex = Math.max(0, currentIndex - 6)
             else if (e.key === Qt.Key_Home) currentIndex = 0
@@ -186,22 +212,83 @@ FocusScope {
                 : backend.error ? backend.error + "\nUse Refresh in Settings to try again."
                 : browse.category === "favourites" ? "No favourites yet. Press " + (gamepad.inUse ? (gamepad.words.X ?? "X") + " on" : desktop.active ? "F or right-click on" : "F on") + " a channel to add it."
                 : browse.category === "recent" ? "Channels you watch will show up here."
+                : backend.hiddenCount ? "Every channel here is hidden. Settings has the list."
                 : "No channels match."
             color: Theme.dim; font.pixelSize: 20; lineHeight: 1.3
         }
     }
 
-    ScrollHandle { view: list }
+    ScrollHandle { view: list; opacity: browse.finding ? 0 : 1; enabled: !browse.finding }
+    ListView {
+        id: found
+        anchors.fill: list
+        visible: browse.finding
+        spacing: 8; clip: true
+        model: browse.hits.length
+        boundsBehavior: Flickable.StopAtBounds
+        highlightMoveDuration: 80
+        preferredHighlightBegin: 170; preferredHighlightEnd: height - 170
+        highlightRangeMode: ListView.ApplyRange
+        onCountChanged: if (currentIndex >= count) currentIndex = Math.max(0, count - 1)
+        delegate: Rectangle {
+            id: result
+            required property int index
+            readonly property var hit: browse.hits[index] ?? ({ id: 0, start: 0 })
+            readonly property bool live: { browse.tick; return hit.start > 0 && hit.start <= Date.now() / 1000 }
+            width: ListView.view.width; height: 84; radius: 22; color: Theme.high
+            border { width: ListView.isCurrentItem && found.activeFocus ? 3 : 0; color: Theme.primary }
+            Rectangle {
+                id: hitArt
+                x: 12; anchors.verticalCenter: parent.verticalCenter
+                width: 84; height: 60; radius: 12; color: Theme.surface
+                Logo { anchors { fill: parent; margins: 6 } source: result.hit.logo ?? ""; number: result.hit.num ?? "" }
+            }
+            Column {
+                anchors { left: hitArt.right; leftMargin: 16; right: hitBell.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                spacing: 6
+                Label { width: parent.width; text: result.hit.title ?? (result.hit.num + "  " + result.hit.name); font { pixelSize: 20; weight: Font.Medium } }
+                Label {
+                    width: parent.width; color: result.live ? Theme.primary : Theme.dim; font.pixelSize: 16
+                    text: { browse.tick; return result.hit.start ? [Theme.when(result.hit), result.hit.num + " " + result.hit.name, result.hit.subtitle].filter(t => t).join("  ·  ") : "Channel" }
+                }
+            }
+            Icon {
+                id: hitBell
+                anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                visible: { backend.reminders; return result.hit.start > 0 && backend.hasReminder(result.hit.source, result.hit.id, result.hit.start) }
+                name: "notifications"; size: 24; color: Theme.primary
+            }
+            Hover { }
+            TapHandler { onTapped: { found.currentIndex = result.index; found.forceActiveFocus(); browse.takeHit() } }
+        }
+        Keys.onPressed: e => {
+            e.accepted = true
+            if (Theme.isOk(e)) { if (!e.isAutoRepeat) browse.takeHit() }
+            else if (e.key === Qt.Key_Left) browse.leaveLeft()
+            else if (e.key === Qt.Key_Up && currentIndex <= 0) { if (!e.isAutoRepeat) chips.forceActiveFocus() }
+            else if (e.key === Qt.Key_PageDown) currentIndex = Math.min(count - 1, currentIndex + 6)
+            else if (e.key === Qt.Key_PageUp) currentIndex = Math.max(0, currentIndex - 6)
+            else e.accepted = e.key === Qt.Key_F
+        }
+        Label {
+            anchors.centerIn: parent
+            width: parent.width - 80; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+            visible: !found.count
+            text: browse.category === "reminders" ? "No reminders left. Pick a later programme in the guide to add one." : "Nothing found in the channels or the guide."
+            color: Theme.dim; font.pixelSize: 20; lineHeight: 1.3
+        }
+    }
+    ScrollHandle { view: found; opacity: browse.finding ? 1 : 0; enabled: browse.finding }
     Rectangle {
         anchors { left: list.right; leftMargin: 16; right: parent.right; top: list.top; bottom: parent.bottom }
         radius: 28; color: Theme.low; clip: true
-        visible: list.count
+        visible: browse.finding ? browse.hits.length : list.count
         Column {
             anchors { fill: parent; margins: 24 }
             spacing: 10
             Logo { width: 96; height: 72; source: browse.info.logo ?? ""; number: browse.info.num ?? "" }
             Label { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 3; text: browse.info.now?.title ?? browse.info.name ?? ""; font { pixelSize: 26; weight: Font.Medium } }
-            Label { visible: text; text: Theme.span(browse.info.now); color: Theme.primary; font.pixelSize: 17 }
+            Label { visible: text; text: { browse.tick; return browse.hit?.start ? Theme.when(browse.hit) + "\n" + browse.hit.num + "  " + browse.hit.name : Theme.span(browse.info.now) } color: Theme.primary; font.pixelSize: 17; lineHeight: 1.2 }
             Label {
                 width: parent.width; wrapMode: Text.WordWrap; visible: text; maximumLineCount: 5
                 text: [browse.info.now?.subtitle, browse.info.now?.desc].filter(t => t).join("\n")

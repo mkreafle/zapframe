@@ -23,6 +23,14 @@ QtObject {
 
     function clock(secs) { return Qt.formatTime(new Date(secs * 1000), Qt.locale().timeFormat(Locale.ShortFormat)) }
     function span(p) { return p ? clock(p.start) + " – " + clock(p.stop) : "" }
+    // "Now", "8:00 PM", "Tomorrow 8:00 PM" or "Tue 8:00 PM"
+    function when(p) {
+        const now = Date.now() / 1000
+        if (p.start <= now) return "On now, until " + clock(p.stop)
+        const day = new Date(p.start * 1000), today = new Date()
+        const days = Math.round((new Date(day.getFullYear(), day.getMonth(), day.getDate()) - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000)
+        return (days === 0 ? "" : days === 1 ? "Tomorrow " : Qt.formatDate(day, days < 7 ? "ddd " : "ddd d MMM ")) + clock(p.start)
+    }
     function progress(start, stop) {
         return stop > start ? Math.max(0, Math.min(1, (Date.now() / 1000 - start) / (stop - start))) : 0
     }

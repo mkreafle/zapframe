@@ -6,7 +6,7 @@ sticks have: look under **Settings > My Fire TV > About**.
 
 ## Install
 
-Download `zapper-firetv.apk` from the [Fire TV release](https://github.com/mkreafle/zapper/releases/tag/firetv-1.0.0).
+Download `zapper-firetv.apk` from the [latest release](https://github.com/mkreafle/zapper/releases/latest).
 
 1. On the stick, open **Settings > My Fire TV > About**, highlight the stick's name and press Select seven times.
 2. In **My Fire TV > Developer Options**, turn on **ADB Debugging**. The address is under **About > Network**.
@@ -23,7 +23,7 @@ An HDHomeRun on your network is found by itself. Add an IPTV server or a playlis
 
 | | Watching | Channels | Guide |
 |---|---|---|---|
-| Select | Channel info | Watch | Watch channel |
+| Select | Channel info | Watch; on a later programme, reminder on or off | Watch channel; on a later programme, reminder on or off |
 | Up / Down | Change channel | Move | Move |
 | Left | Channel list | Menu on the left | Earlier |
 | Right | Options | | Later |
@@ -31,6 +31,9 @@ An HDHomeRun on your network is found by itself. Add an IPTV server or a playlis
 | Menu | Options | Settings | Now |
 | Rewind / Fast forward | Last channel / Guide | Previous / next group | 2 hours back / on |
 | Play/Pause | Favourite | Favourite | Favourite |
+
+Search, reminders, the sleep timer and hidden channels work as described in the [main guide](../README.md#search-reminders-sleep-timer-and-hidden-channels).
+Reminders appear while Zapper is open.
 
 ## Building
 
@@ -48,7 +51,7 @@ release's key, so a release can be installed over them and keeps the login. Rele
 
 ## Notes for changes
 
-- `Model`, `Epg` and `Sources` are plain Kotlin and covered by `CoreTest`; `Store` loads and remembers, `Tv` plays, `Ui` draws every screen.
+- `Model`, `Epg`, `Reminders` and `Sources` are plain Kotlin and covered by `CoreTest`; `Store` loads and remembers, `Tv` plays, `Ui` draws every screen.
 - Leaving the app must free the tuner. The player's listeners are removed before it is released, because a slow release reports an error that would otherwise reconnect.
 - Never log or show addresses: they contain the login.
 - Android doesn't follow redirects between http and https by itself.

@@ -33,7 +33,9 @@ Window {
     // Shows the new channel at once but only opens the stream after a pause, so holding a
     // direction to surf does not hammer the server.
     function tune(id, delay) {
+        wantedId = 0
         if (!id) return
+        slept = false
         currentId = id
         watch.flash()
         backend.clearProblem()
@@ -95,6 +97,45 @@ Window {
     }
 
     Timer { interval: 15000; running: true; repeat: true; onTriggered: root.tick++ }
+
+    // Sleep timer: off, a number of minutes, or the end of the programme (-1).
+    readonly property var sleepChoices: [0, 15, 30, 45, 60, 90, 120].concat(current.now ? [-1] : [])
+    property int sleepChoice: 0
+    property double sleepAt: 0
+    property bool slept: false
+    readonly property string sleepText: { tick; return !sleepAt ? "Off" : sleepChoice < 0 ? "End of programme, " + Theme.clock(sleepAt) : sleepChoice + " min, at " + Theme.clock(sleepAt) }
+    function setSleep(minutes) {
+        sleepChoice = minutes
+        sleepAt = !minutes ? 0 : minutes < 0 ? current.now.stop : Math.floor(Date.now() / 1000) + minutes * 60
+        prompt.drop("sleep")
+    }
+    function stepSleep(by) {
+        const at = Math.max(0, sleepChoices.indexOf(sleepChoice)), n = sleepChoices.length
+        setSleep(sleepChoices[(at + by + n) % n])
+    }
+    Timer {
+        interval: 1000; repeat: true; running: root.sleepAt > 0
+        property double warned: 0
+        onTriggered: {
+            const left = root.sleepAt - Date.now() / 1000
+            if (left <= 0) {
+                root.setSleep(0)
+                if (!player.wanted) return
+                zapTimer.stop(); player.stop(); root.slept = true; root.show("watch")
+            } else if (left <= 60 && warned !== root.sleepAt && player.wanted) {
+                warned = root.sleepAt
+                prompt.ask({ kind: "sleep", title: "Sleep timer", text: "TV stops in a minute", yes: "Keep Watching", no: "OK", seconds: Math.ceil(left), accept: () => root.setSleep(0) })
+            }
+        }
+    }
+
+    // Reminders. One for another source switches to it and waits for its channels.
+    property int wantedId: 0
+    function follow(r) {
+        if (r.source === backend.source) return watchChannel(r.id)
+        wantedId = r.id
+        backend.source = r.source
+    }
     // Discord gets names, times and the guide's description. Addresses, logos included, can give the server away.
     property double watchingSince: 0
     readonly property bool watching: player.wanted && headset.worn
@@ -111,11 +152,17 @@ Window {
 
     Connections {
         target: backend
+        function onReminderDue(r) {
+            if (r.source === backend.source && r.id === root.currentId && player.wanted) return // already there
+            prompt.ask({ kind: "reminder", title: (r.start > Date.now() / 1000 ? "Starting now" : "Started at " + Theme.clock(r.start)) + " on " + r.num + "  " + r.name,
+                text: r.title, more: r.subtitle, yes: "Watch", no: "Dismiss", seconds: 60, accept: () => root.follow(r) })
+        }
         function onReady() {
             browse.setCategory(browse.category)
             if (root.page === "browse") browse.focusContent()
             if (!root.started && backend.resumeLast && backend.channels.rowOf(backend.lastChannel()) >= 0 && root.page === "browse")
                 root.watchChannel(backend.lastChannel())
+            if (root.wantedId) { const id = root.wantedId; root.wantedId = 0; if (backend.channel(id).id) root.watchChannel(id) }
             root.started = true
         }
         function onSourceChanged() {
@@ -151,6 +198,9 @@ Window {
             info: root.current; tick: root.tick; fullScreen: root.isFull
             onToggleFullScreen: root.toggleFull()
             onLouder: by => root.louder(by)
+            sleepText: root.sleepText; slept: root.slept
+            onSleepChanged: by => root.stepSleep(by)
+            onAgain: root.tune(root.currentId, 0)
             onZap: by => root.zap(by)
             onLastChannel: root.tune(backend.previousChannel(), 0)
             onOpenBrowse: root.show("browse")
@@ -224,7 +274,7 @@ Window {
                             id: settings
                             anchors.fill: parent
                             visible: root.page === "settings"
-                            streamInfo: player.streamInfo; fullScreen: root.isFull
+                            currentId: root.currentId; streamInfo: player.streamInfo; fullScreen: root.isFull
                             onToggleFullScreen: root.toggleFull()
                             onMonitorChosen: if (root.isFull) root.setFull(true)
                             onLeaveLeft: rail.forceActiveFocus()
@@ -244,8 +294,10 @@ Window {
                         anchors { left: parent.left; leftMargin: 26; bottom: parent.bottom; bottomMargin: 18 }
                         readonly property var tv: root.currentId ? [["B", "Esc", "Back to TV", [Qt.Key_Escape]]] : []
                         entries: rail.atQuit ? [["A", "Enter", "Quit", [Qt.Key_Return]]].concat(tv)
+                               : root.page === "browse" && browse.finding ? (browse.hit ? [["A", "Enter", !browse.hitLater ? "Watch" : browse.hitReminded ? "Remove reminder" : "Remind me", [Qt.Key_Return]]] : []).concat([[gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], ["☰", "S", "Settings", [Qt.Key_S]]]).concat(tv)
                                : root.page === "browse" ? [["A", "Enter", "Watch", [Qt.Key_Return]], ["X", "F", "Favourite", [Qt.Key_F]], ["Y", "G", "Guide", [Qt.Key_G]], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], ["☰", "S", "Settings", [Qt.Key_S]]].concat(tv)
-                               : root.page === "guide" ? [["A", "Enter", "Watch channel", [Qt.Key_Return]], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "2 hours", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], [gamepad.oneHanded ? "R2" : "L2", "Home", "Now", [Qt.Key_Home]], ["X", "F", "Favourite", [Qt.Key_F]]].concat(tv)
+                               : root.page === "guide" ? [["A", "Enter", !guide.later ? "Watch channel" : guide.reminded ? "Remove reminder" : "Remind me", [Qt.Key_Return]], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "2 hours", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], [gamepad.oneHanded ? "R2" : "L2", "Home", "Now", [Qt.Key_Home]], ["X", "F", "Favourite", [Qt.Key_F]]].concat(tv)
+                               : root.page === "settings" && settings.hiding ? [["A", "Enter", "Hide or show", [Qt.Key_Return]], ["X", "F", "Show all", [Qt.Key_F]], ["B", "Esc", "Done", [Qt.Key_Escape]]]
                                : root.page === "settings" ? [["A", "Enter", "Change", [Qt.Key_Return]]].concat(tv)
                                : [["A", "Enter", gamepad.inUse ? "Edit" : "Next", [gamepad.inUse ? Qt.Key_Select : Qt.Key_Return]], ["☰", "Menu", "Connect", [Qt.Key_Menu]]].concat(backend.hasSource ? [["B", "Esc", "Cancel", [Qt.Key_Escape]]] : [])
                     }
@@ -276,6 +328,12 @@ Window {
                 Label { anchors.verticalCenter: parent.verticalCenter; text: backend.muted ? "Muted" : backend.volume + "%"; font { pixelSize: 21; weight: Font.Medium } }
             }
             Timer { id: volumeTimer; interval: 1500; onTriggered: volumeNote.visible = false }
+        }
+        Prompt {
+            id: prompt
+            anchors.fill: parent
+            ready: root.page !== "login" && !keyboard.visible
+            onShown: { root.resting = false; if (idle.running) idle.restart() }
         }
         Saver {
             anchors.fill: parent

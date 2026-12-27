@@ -31,6 +31,7 @@ FocusScope {
         { key: "discord", kind: "choice", name: "Show on Discord", options: ["Off", "Zapper Only", "Channel"], at: backend.discord,
             note: ["Lets your Discord friends see that you are watching TV.", "Friends see that you are watching, but not what.", "Friends see the channel, the programme and what it is about."][backend.discord]
                 + (backend.discord ? discord.connected ? "\nConnected to Discord." : "\nDiscord isn't running on this device, or can't be reached." : "") },
+        { key: "hide", kind: "action", name: "Hide Channels", note: "Leave out the channels you don't watch." + (backend.hiddenCount ? " " + backend.hiddenCount + " hidden now." : "") },
         { key: "refresh", kind: "action", name: backend.busy ? "Refreshing…" : "Refresh Channels and Guide", note: (backend.error || backend.guideStatus) + "\nVersion " + backend.version },
         { key: "account", kind: "action", name: backend.hasAccount ? "Change Server or Login" : "Add an IPTV Server", note: backend.hasAccount ? backend.account.user + " on " + backend.account.server : "Sign in to an Xtream Codes server." },
         { key: "playlist", kind: "action", name: backend.hasPlaylist ? "Change M3U Playlist" : "Add an M3U Playlist", note: "Live channels from a playlist's address on the web or your network." },
@@ -51,16 +52,20 @@ FocusScope {
         else if (key === "resume") backend.resumeLast = !backend.resumeLast
         else if (key === "hw") backend.hardwareDecoding = !backend.hardwareDecoding
         else if (key === "format") backend.format = backend.format === "ts" ? "m3u8" : "ts"
+        else if (key === "hide") { hiding = true; hideList.open(currentId) }
         else if (key === "refresh") { if (!backend.busy) backend.reload() }
         else if (key === "account") editAccount()
         else backend.logout()
     }
-    function open() { list.currentIndex = 0 }
-    function focusContent() { list.forceActiveFocus() }
+    property int currentId
+    property bool hiding: false
+    function open() { hiding = false; list.currentIndex = 0 }
+    function focusContent() { if (hiding) hideList.forceActiveFocus(); else list.forceActiveFocus() }
+    HideList { id: hideList; anchors.fill: parent; visible: settings.hiding; onDone: { settings.hiding = false; list.forceActiveFocus() } }
 
     ListView {
         id: list
-        focus: true
+        focus: true; visible: !settings.hiding
         anchors { left: parent.left; right: parent.right; top: parent.top; bottom: note.top; bottomMargin: 12 }
         spacing: 6; clip: true
         model: settings.items.length // rows stay put when a value changes
@@ -137,9 +142,10 @@ FocusScope {
             else e.accepted = false
         }
     }
-    ScrollHandle { view: list }
+    ScrollHandle { view: list; opacity: settings.hiding ? 0 : 1; enabled: !settings.hiding }
     Label {
         id: note
+        visible: !settings.hiding
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 26 }
         height: 72; wrapMode: Text.WordWrap; maximumLineCount: 3
         text: settings.items[list.currentIndex]?.note ?? ""

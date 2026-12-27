@@ -1,8 +1,10 @@
+#include "channelmodel.h"
 #include "discord.h"
 #include "epg.h"
 #include "hdhr.h"
 #include "headset.h"
 #include "m3u.h"
+#include "reminders.h"
 #include "xtream.h"
 #include <QtTest>
 
@@ -173,6 +175,57 @@ private slots:
         QVERIFY(!f.update(false, 111000));
         WornFilter blind; // never saw anyone: not to be trusted
         QVERIFY(blind.update(false, 999999));
+    }
+    void reminders()
+    {
+        QList<Reminder> list;
+        Reminders::add(list, {"iptv", 7, 2000, 3000, "7", "Seven", "", "Later", "", ""});
+        Reminders::add(list, {"hdhr", 5, 1000, 2000, "5", "Five", "", "First", "S1 E2", "d"});
+        Reminders::add(list, {"iptv", 6, 100, 200, "6", "Six", "", "Over", "", ""});
+        QCOMPARE(list.first().title, "Over");
+        list = Reminders::load(Reminders::save(list));
+        QCOMPARE(list.size(), 3);
+        QCOMPARE(list[1].subtitle, "S1 E2");
+        QVERIFY(list[1].is("hdhr", 5, 1000) && !list[1].is("iptv", 5, 1000));
+        QVERIFY(Reminders::takeDue(list, 1000 - Reminders::kLead - 1).isEmpty()); // drops the one that is over
+        QCOMPARE(list.size(), 2);
+        const QList<Reminder> due = Reminders::takeDue(list, 1500); // also when it began a while ago
+        QCOMPARE(due.size(), 1);
+        QCOMPARE(due[0].title, "First");
+        QCOMPARE(list.size(), 1);
+        QVERIFY(Reminders::load("nonsense").isEmpty() && Reminders::load("[{}]").isEmpty());
+    }
+    void searchAndHidden()
+    {
+        const auto channel = [](int id, const char *name) { Channel c; c.id = c.num = id; c.number = QString::number(id); c.name = name; c.epgId = c.number; return c; };
+        const auto show = [](qint64 start, const char *title, const char *episode = "") { Programme p; p.start = start; p.stop = start + 100; p.title = title; p.subtitle = episode; return p; };
+        ChannelModel m;
+        m.setChannels({channel(1, "Star Movies"), channel(2, "News"), channel(3, "Other")});
+        Listing l;
+        l.guide["1"] = {show(0, "Star Trek"), show(900, "Star Trek")};
+        l.guide["2"] = {show(950, "The Trek Report"), show(1200, "Star Trek", "Seth")};
+        l.guide["3"] = {show(1100, "Stargate")};
+        m.setGuide(l);
+        auto hits = m.search(" trek  STAR ", 960);
+        QCOMPARE(hits.size(), 2); // the first one is over
+        QCOMPARE(hits[0].channel, 1);
+        QCOMPARE(hits[1].programme.start, 1200);
+        hits = m.search("star", 960);
+        QCOMPARE(hits.size(), 4);
+        QCOMPARE(hits[0].programme.start, 0); // channels first
+        QCOMPARE(m.search("seth", 960).size(), 1);
+        QCOMPARE(m.search("2", 960).value(0).channel, 2);
+        QCOMPARE(m.search("star", 960, 2).size(), 2);
+        QVERIFY(m.search("  ", 960).isEmpty());
+        m.setHidden({1});
+        QCOMPARE(m.count(), 2);
+        QCOMPARE(m.rowOf(1), -1);
+        QVERIFY(m.find(1));
+        QCOMPARE(m.all().size(), 3);
+        QCOMPARE(m.search("star", 960).size(), 2);
+        m.setRecent({1, 3});
+        m.setFilter("recent", "");
+        QCOMPARE(m.count(), 1);
     }
     void episodes()
     {

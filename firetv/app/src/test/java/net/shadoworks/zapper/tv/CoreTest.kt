@@ -89,4 +89,22 @@ file:///etc/passwd""")
         assertFalse(m3u("<html>").valid); assertFalse(m3u("").valid)
         assertEquals(listOf("https://a/b", "http://a/b"), M3u.candidates("a/b")); assertTrue(M3u.candidates("ftp://a").isEmpty())
     }
+    @Test fun reminders() {
+        fun e(start: Long, stop: Long, source: String = "iptv") = Entry(source, 5, "5.1", "Five", "l", start, stop, "T \"q\"", "S1 E2", "d")
+        val back = Reminders.load(Reminders.save(listOf(e(500, 600), e(100, 200, "hdhr"))))
+        assertEquals(listOf(100L, 500L), back.map { it.start }); assertTrue(back[1].same(e(500, 600))); assertFalse(back[0].same(e(100, 200)))
+        assertEquals("T \"q\"", back[0].title); assertEquals("5.1", back[0].number)
+        for (bad in listOf("", "{}", "[1]", """[{"channel":1,"start":5,"stop":5}]""")) assertTrue(Reminders.load(bad).isEmpty())
+        val (due, later) = Reminders.due(listOf(e(10, 20), e(100, 200), e(130, 200), e(131, 200)), 100)
+        assertEquals(listOf(100L, 130L), due.map { it.start }); assertEquals(listOf(131L), later.map { it.start }) // what has ended is dropped
+    }
+    @Test fun searching() {
+        fun p(start: Long, stop: Long, title: String, sub: String = "") = Programme(start, stop, title, sub, "football", "")
+        val channels = listOf(Channel(1, 1, "1", "News", epgId = "a"), Channel(2, 2, "2", "Football TV", epgId = "b"))
+        val guide = mapOf("a" to listOf(p(0, 50, "Football"), p(50, 150, "NFL Football", "A at B"), p(150, 200, "Weather")), "b" to listOf(p(20, 120, "College football"), p(120, 300, "Talk", "All Football")))
+        fun find(s: String, most: Int = 200) = search("m3u", channels, guide, s, 100, most).map { it.channel to it.start }
+        assertEquals(listOf(2 to 0L, 1 to 50L, 2 to 20L, 2 to 120L), find("football"))
+        assertEquals(listOf(1 to 50L), find(" FOOTBALL  nfl ")); assertEquals(listOf(1 to 0L), find("1")); assertEquals(2, find("football", 2).size)
+        assertTrue(find("  ").isEmpty()); assertTrue(find("xyz").isEmpty())
+    }
 }

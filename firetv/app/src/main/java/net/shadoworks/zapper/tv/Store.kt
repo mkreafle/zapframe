@@ -36,6 +36,10 @@ class Store(context: Context) {
     var listing = Listing(); private set
     var favourites = setOf<Int>(); private set
     var recent = listOf<Int>(); private set
+    var hidden = setOf<Int>(); private set
+    /** The channels that aren't hidden. */
+    var shown = listOf<Channel>(); private set
+    var reminders = listOf<Entry>(); private set
     var busy = false; private set
     var error = ""; private set
     var guideStatus = ""; private set
@@ -62,18 +66,38 @@ class Store(context: Context) {
     fun programmes(c: Channel) = listing.guide[c.epgId] ?: emptyList()
 
     fun start() {
+        reminders = Reminders.load(s("reminders"))
         val last = s("source")
         enter(if (has(last)) last else sources.firstOrNull()?.id ?: "")
         reload(); findTuner()
     }
     private fun enter(id: String) {
         source = id
-        favourites = ids("favourites").toSet(); recent = ids("recent")
+        favourites = ids("favourites").toSet(); recent = ids("recent"); hidden = ids("hidden").toSet(); sift()
     }
     private fun ids(name: String) = s("$source.$name").split(',').mapNotNull { it.toIntOrNull() }
     fun toggleFavourite(id: Int) {
         favourites = if (id in favourites) favourites - id else favourites + id
         put("$source.favourites" to favourites.joinToString(",")); changed()
+    }
+    private fun sift() { shown = if (hidden.isEmpty()) channels else channels.filter { it.id !in hidden } }
+    private fun hide(ids: Set<Int>) { hidden = ids; put("$source.hidden" to ids.joinToString(",").ifEmpty { null }); sift(); changed() }
+    fun toggleHidden(id: Int) = hide(if (id in hidden) hidden - id else hidden + id)
+    fun showAll() = hide(emptySet())
+
+    fun reminded(e: Entry) = reminders.any { it.same(e) }
+    fun toggleReminder(e: Entry) { keep(if (reminded(e)) reminders.filter { !it.same(e) } else (reminders + e).sortedBy { it.start }); changed() }
+    private fun keep(list: List<Entry>) { reminders = list; put("reminders" to if (list.isEmpty()) null else Reminders.save(list)) }
+    private fun forgetReminders(id: String) = keep(reminders.filter { it.source != id })
+    fun takeDue(): List<Entry> {
+        if (reminders.isEmpty() || reminders[0].start - Reminders.LEAD > now()) return emptyList()
+        val (due, later) = Reminders.due(reminders, now())
+        keep(later); changed(); return due
+    }
+    /** Looks through the guide beside the main thread; an old stick needs a moment for it. */
+    fun search(text: String, done: (List<Entry>) -> Unit) {
+        val from = source; val list = shown; val guide = listing.guide
+        load({ search(from, list, guide, text, now()) }, done = done)
     }
     fun watched(id: Int) { recent = (listOf(id) + (recent - id)).take(20); put("$source.recent" to recent.joinToString(",")) }
 
@@ -82,11 +106,12 @@ class Store(context: Context) {
         clear(); enter(id); put("source" to id); sourceChanged(); reload()
     }
     private fun clear() {
-        session++; channels = emptyList(); byId = emptyMap(); categories = emptyList(); listing = Listing()
+        session++; channels = emptyList(); byId = emptyMap(); shown = emptyList(); categories = emptyList(); listing = Listing()
         guideStatus = ""; guideAt = 0; error = ""; busy = false
     }
     private fun leave(id: String, vararg keys: String) {
-        put(*(keys.toList() + "$id.favourites" + "$id.recent").map { it to null }.toTypedArray())
+        put(*(keys.toList() + "$id.favourites" + "$id.recent" + "$id.hidden").map { it to null }.toTypedArray())
+        forgetReminders(id)
         cacheFile(id).delete()
         if (source == id) { clear(); enter(sources.firstOrNull()?.id ?: ""); put("source" to source); sourceChanged(); reload() } else changed()
     }
@@ -139,7 +164,7 @@ class Store(context: Context) {
         if (u.isEmpty()) return fail("Enter your username.")
         busy = true; error = ""; changed()
         load({ Xtream.problem(text(Xtream.api(a, u, password))).let { if (it.isNotEmpty()) throw Problem(it) } }, { fail(explain(it)) }) {
-            if (a != server) put("iptv.favourites" to null, "iptv.recent" to null) // ids belong to a server
+            if (a != server) { put("iptv.favourites" to null, "iptv.recent" to null, "iptv.hidden" to null); forgetReminders("iptv") } // ids belong to a server
             put("server" to a, "user" to u, "pass" to password, "epg" to epg.trim())
             adopt("iptv"); done()
         }
@@ -154,7 +179,7 @@ class Store(context: Context) {
             for (t in tries) try { readPlaylist(t); return@load t } catch (e: Problem) { throw e } catch (e: IOException) { last = e }
             throw last!!
         }, { fail(explain(it)) }) { url ->
-            if (url != playlist) put("m3u.favourites" to null, "m3u.recent" to null)
+            if (url != playlist) { put("m3u.favourites" to null, "m3u.recent" to null, "m3u.hidden" to null); forgetReminders("m3u") }
             put("playlist" to url, "playlistEpg" to epg.trim()); adopt("m3u"); done()
         }
     }
@@ -216,7 +241,7 @@ class Store(context: Context) {
         }) { r ->
             busy = false
             if (r.channels.isEmpty()) return@load fail(if (from == "hdhr") "The HDHomeRun has no channels. Run a channel scan on its own web page first." else "The server didn't return any live channels.")
-            channels = r.channels; categories = r.categories; byId = channels.associateBy { it.id }
+            channels = r.channels; categories = r.categories; byId = channels.associateBy { it.id }; sift()
             match(); loadGuide(from, r.guide); ready(); changed()
         }
     }
@@ -278,4 +303,4 @@ class Store(context: Context) {
     /** For test builds, so that a login needn't be typed with a remote. */
     fun provision(values: Map<String, String>) = put(*values.toList().toTypedArray())
 }
-object BuildInfo { const val VERSION = "1.0.0" }
+object BuildInfo { const val VERSION = "1.6.0" }

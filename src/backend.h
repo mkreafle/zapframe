@@ -2,6 +2,7 @@
 #include "channelmodel.h"
 #include "hdhr.h"
 #include "m3u.h"
+#include "reminders.h"
 #include "tunerfinder.h"
 #include <QNetworkAccessManager>
 #include <QSettings>
@@ -42,6 +43,8 @@ class Backend : public QObject
     Q_PROPERTY(bool fullScreen READ fullScreen WRITE setFullScreen NOTIFY preferencesChanged)
     Q_PROPERTY(QString monitor READ monitor WRITE setMonitor NOTIFY preferencesChanged) // empty: any
     Q_PROPERTY(QSize windowSize READ windowSize WRITE setWindowSize NOTIFY preferencesChanged)
+    Q_PROPERTY(QVariantList reminders READ reminders NOTIFY remindersChanged) // in the same form as search() gives
+    Q_PROPERTY(int hiddenCount READ hiddenCount NOTIFY hiddenChanged)
     Q_PROPERTY(QString version READ version CONSTANT)
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -63,6 +66,8 @@ public:
     bool busy() const { return m_busy; }
     QString error() const { return m_error; }
     QString guideStatus() const { return m_guideStatus; }
+    QVariantList reminders() const;
+    int hiddenCount() const;
     int guideRevision() const { return m_guideRevision; }
     QString version() const { return QStringLiteral(APP_VERSION); }
 
@@ -97,6 +102,14 @@ public:
     Q_INVOKABLE void reload();
     Q_INVOKABLE void setFilter(const QString &category, const QString &search) { m_channels.setFilter(category, search); }
     Q_INVOKABLE void toggleFavourite(int id);
+    Q_INVOKABLE void toggleHidden(int id);
+    Q_INVOKABLE void showAllChannels();
+    Q_INVOKABLE bool isHidden(int id) const { return m_hidden.contains(id); }
+    Q_INVOKABLE QVariantList allChannels() const; // id, num, name, logo; hidden ones too
+    // Channels and programmes: id, num, name, logo, source, and for a programme title, subtitle, desc, start, stop.
+    Q_INVOKABLE QVariantList search(const QString &text) const;
+    Q_INVOKABLE void toggleReminder(const QString &source, int id, double start);
+    Q_INVOKABLE bool hasReminder(const QString &source, int id, double start) const;
     Q_INVOKABLE void markWatched(int id);
     Q_INVOKABLE int lastChannel() const { return m_recent.value(0); }
     Q_INVOKABLE int previousChannel() const { return m_recent.value(1); }
@@ -116,6 +129,9 @@ signals:
     void guideChanged();
     void preferencesChanged();
     void volumeChanged();
+    void remindersChanged();
+    void reminderDue(const QVariantMap &reminder);
+    void hiddenChanged();
     void ready(); // channel list loaded
 
 private:
@@ -146,6 +162,9 @@ private:
     void saveIds(const char *name, const QList<int> &ids);
     QList<int> loadIds(const char *name) const;
     QString guideCachePath() const;
+    void checkReminders();
+    void saveReminders();
+    void forgetReminders(const QString &source); // its channels are gone
 
     QSettings m_settings;
     QNetworkAccessManager m_net;
@@ -157,9 +176,10 @@ private:
     QString m_playlistUrl, m_playlistEpg;
     QString m_playlistGuide; // the guide the playlist itself names
     QVariantList m_categories;
-    QSet<int> m_favourites;
+    QSet<int> m_favourites, m_hidden;
+    QList<Reminder> m_reminders;
     QList<int> m_recent;
-    QTimer m_clock, m_guideTimer;
+    QTimer m_clock, m_guideTimer, m_reminderTimer;
     QString m_error, m_guideStatus, m_streamProblem;
     int m_guideRevision = 0;
     int m_session = 0; // bumped on login/logout so late replies are dropped

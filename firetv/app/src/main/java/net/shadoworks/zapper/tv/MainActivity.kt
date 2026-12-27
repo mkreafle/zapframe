@@ -46,7 +46,7 @@ class MainActivity : Activity(), Ui.Host {
     /** Test builds take a login from adb, to save typing it with the remote. */
     private fun provision(intent: Intent): Boolean {
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return false
-        val given = listOf("server", "user", "pass", "playlist", "source").mapNotNull { k -> intent.getStringExtra(k)?.let { k to it } }.toMap()
+        val given = listOf("server", "user", "pass", "playlist", "source", "reminders").mapNotNull { k -> intent.getStringExtra(k)?.let { k to it } }.toMap()
         if (given.isNotEmpty()) store.provision(given)
         return given.isNotEmpty()
     }

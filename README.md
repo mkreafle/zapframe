@@ -21,6 +21,7 @@ Download the file for your device from the [latest release](https://github.com/m
 |---|---|
 | Steam Deck, PCs | `zapper-x86_64.flatpak` |
 | Steam Frame, other 64-bit ARM | `zapper-aarch64.flatpak` |
+| Fire TV sticks | `zapper-firetv.apk`, see [Fire TV](#fire-tv) |
 
 Then, in a terminal in the download folder (Desktop Mode on SteamOS):
 
@@ -37,8 +38,8 @@ is empty, Zapper asks the server for its guide.
 
 ## Fire TV
 
-There is a version for Fire TV sticks with Fire OS 6 or newer, and it is worked entirely with the remote. It is a separate
-download, `zapper-firetv.apk`, in the [Fire TV release](https://github.com/mkreafle/zapper/releases/tag/firetv-1.0.0).
+There is a version for Fire TV sticks with Fire OS 6 or newer, and it is worked entirely with the remote. It is
+`zapper-firetv.apk` in the [latest release](https://github.com/mkreafle/zapper/releases/latest).
 How to install it and what the buttons do is in [firetv/README.md](firetv/README.md).
 
 ## M3U playlists
@@ -68,6 +69,18 @@ keeps its own favourites and recent channels.
 - Every channel being watched takes one tuner. When all are busy, Zapper says so.
 - If you have several, Zapper uses the first one that answers, or the one whose address you type.
 
+## Search, reminders, sleep timer and hidden channels
+
+- **Search**, the last button above the channel list, looks through channel names and the whole guide, by title and
+  episode. What is on now comes first; selecting it tunes in.
+- **Reminders:** select a later programme in the guide or in the search results, and again to remove it. Half a minute
+  before the start Zapper asks whether you want to switch to it, also when it is on another source. This only works
+  while Zapper is open. The **Reminders** button above the channel list shows what you have set.
+- **Sleep timer:** in the options while watching. It stops the TV after 15 minutes to 2 hours or at the end of the
+  programme, and asks a minute before.
+- **Settings > Hide Channels** leaves channels out of the lists, the guide and the search. With a keyboard, H hides the
+  selected channel in the list.
+
 ## Controls
 
 | Controller | Keyboard | Watching TV | In the menu |
@@ -79,7 +92,7 @@ keeps its own favourites and recent channels.
 | Y | G | Guide | Guide |
 | L1 / R1 | [ / ] | Change channel | Previous / next group; two hours in the guide |
 | L2 | Home | Last channel | Top of the list; now in the guide |
-| Menu | S (menu), O (TV) | Options: audio, subtitles, picture | Settings |
+| Menu | S (menu), O (TV) | Options: audio, subtitles, picture, sleep timer | Settings |
 
 The hints on screen show the buttons of the controller you used last: Steam Deck, Xbox, PlayStation or
 Switch. On a Switch controller the buttons go by their letters, so A selects.
