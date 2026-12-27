@@ -278,6 +278,12 @@ qint64 Tape::startAt(qint64 time) const
     return qMax(first, plain->at);
 }
 
+qint64 Tape::lastCut() const
+{
+    QMutexLocker l(&m_lock);
+    return m_cuts.empty() ? 0 : m_cuts.back();
+}
+
 qint64 Tape::cutAfter(qint64 offset) const
 {
     QMutexLocker l(&m_lock);

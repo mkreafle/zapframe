@@ -17,12 +17,16 @@ FocusScope {
     signal louder(int by)
     signal sleepChanged(int by)
     signal again
+    signal recordAsked
+    signal openRecordings
+    readonly property bool film: player.recorded // a recording instead of a channel
+    property bool recordingThis: false
     property string sleepText: "Off"
     property bool slept: false // the timer stopped playback
     property bool fullScreen
     // Pressing A opens the bar with the controls for pausing and going back.
     property bool steering: false
-    readonly property bool onTape: player.rewindable && (steering || !player.live)
+    readonly property bool onTape: film || player.rewindable && (steering || !player.live)
     function steer() { flash(); steering = player.rewindable }
     function togglePause() { player.paused = !player.paused; steer() }
     function jump(by) { player.jump(by); steer() }
@@ -47,12 +51,14 @@ FocusScope {
         { name: "Audio", value: selectedLabel(player.audioTracks) },
         { name: "Subtitles", value: player.subtitleTracks.length ? selectedLabel(player.subtitleTracks) : "None on this channel" },
         { name: "Picture", value: ["Fit", "Zoom", "Stretch"][player.pictureMode] },
-        { name: "Sleep Timer", value: sleepText }]
+        { name: "Sleep Timer", value: sleepText },
+        ...(film || !info.id ? [] : [{ name: "Record", value: recordingThis ? "Recording now" : "Off", ask: true }])]
     function change(index, by) {
         if (index === 0) cycle("audio", player.audioTracks, by)
         else if (index === 1) cycle("sub", player.subtitleTracks, by)
         else if (index === 2) player.pictureMode = (player.pictureMode + by + 3) % 3
-        else sleepChanged(by)
+        else if (index === 3) sleepChanged(by)
+        else { options = false; recordAsked() }
     }
 
     Timer { id: hide; interval: 5000; onTriggered: if (barMouse.hovered || watch.player.paused) restart(); else { watch.banner = false; watch.steering = false } }
@@ -71,6 +77,16 @@ FocusScope {
         }
         if ((e.key === Qt.Key_Space || e.key === Qt.Key_MediaTogglePlayPause || e.key === Qt.Key_MediaPause || e.key === Qt.Key_MediaPlay) && player.rewindable) { if (!e.isAutoRepeat) togglePause(); return }
         if (e.key === Qt.Key_Comma || e.key === Qt.Key_Period) return jump(e.key === Qt.Key_Comma ? -30 : 30)
+        if (film) {
+            if (ok) { if (player.state === Player.Failed) player.retry(); else togglePause() }
+            else if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) jump(e.key === Qt.Key_Left ? -30 : 30)
+            else if (e.key === Qt.Key_BracketLeft || e.key === Qt.Key_BracketRight) jump(e.key === Qt.Key_BracketLeft ? -300 : 300)
+            else if (Theme.isBack(e)) openRecordings()
+            else if (e.key === Qt.Key_Menu || e.key === Qt.Key_O) options = true
+            else if (e.key === Qt.Key_Up || e.key === Qt.Key_Down || e.key === Qt.Key_I) { if (!e.isAutoRepeat) { if (banner && !player.paused) banner = false; else flash() } }
+            else if (e.key === Qt.Key_G) openGuide()
+            return
+        }
         if (steering && player.rewindable) {
             if (ok) return togglePause()
             if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) return jump(e.key === Qt.Key_Left ? -30 : 30)
@@ -102,9 +118,9 @@ FocusScope {
             watch.flash()
         }
         onClicked: e => {
-            if (e.button !== Qt.LeftButton) { watch.options = false; watch.openBrowse() }
+            if (e.button !== Qt.LeftButton) { watch.options = false; if (watch.film) watch.openRecordings(); else watch.openBrowse() }
             else if (watch.options) watch.options = false
-            else if (!desktop.active) { if (watch.banner) watch.openBrowse(); else watch.flash() }
+            else if (!desktop.active) { if (watch.banner && !watch.film) watch.openBrowse(); else watch.flash() }
             else if (watch.slept) watch.again()
             else if (watch.player.state === Player.Failed) watch.player.retry()
             else if (watch.banner) watch.banner = false
@@ -124,10 +140,10 @@ FocusScope {
             text: {
                 if (watch.slept) return "The sleep timer stopped playback"
                 switch (watch.player.state) {
-                case Player.Loading: return "Tuning…"
+                case Player.Loading: return watch.film ? "Opening…" : "Tuning…"
                 case Player.Buffering: return "Buffering…"
                 case Player.Reconnecting: return "Reconnecting… (try " + watch.player.attempt + ")"
-                case Player.Failed: return "This channel isn't responding"
+                case Player.Failed: return watch.film ? "This recording can't be played" : "This channel isn't responding"
                 }
                 return ""
             }
@@ -142,7 +158,7 @@ FocusScope {
             readonly property bool loading: watch.player.state === Player.Loading
             onLoadingChanged: slow = false
             Timer { interval: 5000; running: reason.loading; onTriggered: reason.slow = true }
-            text: watch.slept ? "Press " + (gamepad.inUse ? gamepad.words.A ?? "A" : "Enter") + " to watch again." : [backend.streamProblem || (slow ? "Some channels need a moment to start." : ""), failed ? "Press " + (gamepad.inUse ? gamepad.words.A ?? "A" : "Enter") + " to try again, or change channel." : ""].filter(t => t).join("\n")
+            text: watch.slept ? "Press " + (gamepad.inUse ? gamepad.words.A ?? "A" : "Enter") + " to watch again." : [backend.streamProblem || (slow ? "Some channels need a moment to start." : ""), failed ? "Press " + (gamepad.inUse ? gamepad.words.A ?? "A" : "Enter") + " to try again" + (watch.film ? "." : ", or change channel.") : ""].filter(t => t).join("\n")
             horizontalAlignment: Text.AlignHCenter; lineHeight: 1.3
             color: Theme.dim; font.pixelSize: 20
         }
@@ -163,10 +179,14 @@ FocusScope {
         Column {
             anchors { left: bigLogo.right; leftMargin: 32; right: nextCol.left; rightMargin: 30; top: parent.top; topMargin: 22 }
             spacing: 6
-            Label {
-                width: parent.width
-                text: (watch.info.num ?? "") + "  " + (watch.info.name ?? "") + (watch.info.favourite ? "  ★" : "")
-                color: Theme.primary; font { pixelSize: 19; weight: Font.Medium }
+            Row {
+                width: parent.width; spacing: 10
+                Rectangle { visible: watch.recordingThis; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; radius: 7; color: Theme.recording }
+                Label {
+                    width: parent.width - 24
+                    text: (watch.info.num ?? "") + "  " + (watch.info.name ?? "") + (watch.info.favourite ? "  ★" : "") + (watch.film ? "  ·  recorded " + Theme.day(watch.info.now.start) : "")
+                    color: Theme.primary; font { pixelSize: 19; weight: Font.Medium }
+                }
             }
             Label {
                 width: parent.width
@@ -194,7 +214,8 @@ FocusScope {
             Label { visible: !watch.onTape; text: Theme.span(watch.info.now); color: Theme.dim; font.pixelSize: 17 }
             Label {
                 visible: watch.onTape; width: parent.width; font.pixelSize: 17; color: watch.player.live ? Theme.dim : Theme.primary
-                text: (watch.player.paused ? "Paused" : watch.player.live ? "Live" : watch.duration(watch.player.newest - watch.player.position) + " behind live")
+                text: watch.film ? (watch.player.paused ? "Paused   ·   " : "") + watch.duration(watch.player.position) + " of " + watch.duration(watch.player.newest) + (watch.player.growing ? ", still recording" : "") + (watch.info.now.subtitle ? "   ·   " + watch.info.now.subtitle : "")
+                    : (watch.player.paused ? "Paused" : watch.player.live ? "Live" : watch.duration(watch.player.newest - watch.player.position) + " behind live")
                     + "   ·   " + Theme.clock(watch.player.position) + "   ·   you can go back " + watch.duration(watch.player.position - watch.player.oldest)
             }
         }
@@ -208,7 +229,8 @@ FocusScope {
         }
         Hints {
             anchors { left: parent.left; leftMargin: 28; bottom: parent.bottom; bottomMargin: 18 }
-            entries: watch.onTape && watch.steering ? [["A", "Enter", watch.player.paused ? "Play" : "Pause", [Qt.Key_Return]], ["◀▶", "←→", "30 seconds", [Qt.Key_Left, Qt.Key_Right]]]
+            entries: watch.film ? [["A", "Enter", watch.player.paused ? "Play" : "Pause", [Qt.Key_Return]], ["◀▶", "←→", "30 seconds", [Qt.Key_Left, Qt.Key_Right]], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "5 minutes", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], ["B", "Esc", "Recordings", [Qt.Key_Escape]], ["☰", "O", "Options", [Qt.Key_O]]]
+                : watch.onTape && watch.steering ? [["A", "Enter", watch.player.paused ? "Play" : "Pause", [Qt.Key_Return]], ["◀▶", "←→", "30 seconds", [Qt.Key_Left, Qt.Key_Right]]]
                     .concat(watch.player.live ? [] : [[gamepad.oneHanded ? "R2" : "L2", "Home", "Live", [Qt.Key_Home]]]).concat([["▲▼", "↑↓", "Channel", [Qt.Key_Up, Qt.Key_Down]], ["B", "Esc", watch.player.paused ? "Play and close" : "Close", [Qt.Key_Escape]]])
                 : (watch.player.rewindable ? [["A", "Enter", "Pause, rewind", [Qt.Key_Return]]] : []).concat([["▲▼", "↑↓", "Channel", [Qt.Key_Up, Qt.Key_Down]], ["◀", "←", "List", [Qt.Key_Left]], ["Y", "G", "Guide", [Qt.Key_G]], [gamepad.oneHanded ? "R2" : "L2", "Home", "Last channel", [Qt.Key_Home]], ["X", "F", "Favourite", [Qt.Key_F]], ["☰", "O", "Options", [Qt.Key_O]]])
         }
@@ -241,7 +263,7 @@ FocusScope {
                 Label {
                     anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
                     width: 270; horizontalAlignment: Text.AlignRight
-                    text: "‹ " + watch.optionItems[index].value + " ›"; color: parent.current ? Theme.primaryInk : Theme.dim; font.pixelSize: 17
+                    text: watch.optionItems[index].ask ? watch.optionItems[index].value : "‹ " + watch.optionItems[index].value + " ›"; color: parent.current ? Theme.primaryInk : Theme.dim; font.pixelSize: 17
                 }
                 Hover { }
                 TapHandler { onTapped: { optionList.currentIndex = index; watch.change(index, 1) } }

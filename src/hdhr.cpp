@@ -1,4 +1,6 @@
 #include "hdhr.h"
+#include <QDateTime>
+#include <QTimeZone>
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -139,9 +141,17 @@ Listing parseGuide(const QByteArray &data)
             QList<Programme> list;
             for (const QJsonValue &g : channel.value(u"Guide").toArray()) {
                 const QJsonObject p = g.toObject();
-                list << Programme{p.value(u"StartTime").toInteger(), p.value(u"EndTime").toInteger(), p.value(u"Title").toString(),
+                Programme one{p.value(u"StartTime").toInteger(), p.value(u"EndTime").toInteger(), p.value(u"Title").toString(),
                                   p.value(u"EpisodeTitle").toString(), p.value(u"Synopsis").toString(),
                                   Epg::episodeLabel(p.value(u"EpisodeNumber").toString())};
+                for (const QJsonValue &f : p.value(u"Filter").toArray())
+                    one.categories << (f.toString() == u"Movies" ? QStringLiteral("Movie") : f.toString());
+                one.image = p.value(u"ImageURL").toString();
+                one.poster = p.value(u"PosterURL").toString();
+                if (const qint64 first = p.value(u"OriginalAirdate").toInteger(); first > 0)
+                    one.date = QDateTime::fromSecsSinceEpoch(first, QTimeZone::UTC).toString(QStringLiteral("yyyyMMdd"));
+                one.fresh = p.value(u"First").toInt() == 1;
+                list << one;
             }
             if (!list.isEmpty())
                 out.guide.insert(number, list);

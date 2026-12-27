@@ -25,7 +25,8 @@ qt_standard_project_setup(REQUIRES 6.6)
 
 qt_add_library(zappercore STATIC
     src/epg.cpp src/epg.h src/channelmodel.cpp src/channelmodel.h src/reminders.cpp src/reminders.h src/xtream.cpp src/xtream.h src/hdhr.cpp src/hdhr.h src/m3u.cpp src/m3u.h
-    src/discord.cpp src/discord.h src/storage.cpp src/storage.h src/tape.cpp src/tape.h src/feed.cpp src/feed.h)
+    src/discord.cpp src/discord.h src/storage.cpp src/storage.h src/tape.cpp src/tape.h src/feed.cpp src/feed.h
+    src/session.cpp src/session.h src/library.cpp src/library.h src/recorder.cpp src/recorder.h)
 target_link_libraries(zappercore PUBLIC Qt6::Core Qt6::Network PRIVATE PkgConfig::SMB2 PkgConfig::ZLIB)
 target_include_directories(zappercore PUBLIC src)
 
@@ -45,7 +46,7 @@ qt_add_qml_module(zapper URI Zapper VERSION 1.0 QML_FILES
     qml/PushButton.qml qml/Hints.qml qml/Logo.qml qml/Icon.qml qml/Label.qml
     qml/Rail.qml qml/Saver.qml qml/Chip.qml
     qml/Hover.qml qml/IconButton.qml qml/ScrollHandle.qml qml/VolumeControl.qml
-    qml/Prompt.qml qml/HideList.qml qml/ShareForm.qml
+    qml/Prompt.qml qml/HideList.qml qml/ShareForm.qml qml/Choices.qml qml/RecordingsScreen.qml
     RESOURCES assets/GoogleSansFlex.ttf)
 target_link_libraries(zapper PRIVATE zappercore Qt6::Gui Qt6::Qml Qt6::Quick Qt6::OpenGL
     Qt6::DBus Qt6::Concurrent PkgConfig::MPV PkgConfig::SDL3 PkgConfig::XTST)
@@ -57,6 +58,9 @@ add_test(NAME core COMMAND test_core)
 qt_add_executable(test_tape tests/test_tape.cpp)
 target_link_libraries(test_tape PRIVATE zappercore Qt6::Test)
 add_test(NAME tape COMMAND test_tape)
+qt_add_executable(test_recorder tests/test_recorder.cpp)
+target_link_libraries(test_recorder PRIVATE zappercore Qt6::Test)
+add_test(NAME recorder COMMAND test_recorder)
 
 install(TARGETS zapper)
 install(FILES data/${APP_ID}.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

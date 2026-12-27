@@ -9,13 +9,14 @@ class StorageFile
 public:
     virtual ~StorageFile() = default; // closes
     virtual qint64 read(qint64 at, char *to, qint64 most) = 0; // bytes read, 0 at the end, -1 on error
+    virtual qint64 size() = 0; // -1 on error
     virtual bool write(qint64 at, const char *from, qint64 size) = 0;
 };
 
 class Storage
 {
 public:
-    enum Mode { Read, Write }; // Write starts an empty file
+    enum Mode { Read, Write, Append }; // Write starts an empty file, Append keeps what is there
     virtual ~Storage() = default;
     // Paths are relative to the folder this storage was opened with, with / between the parts.
     virtual std::unique_ptr<StorageFile> open(const QString &path, Mode mode) = 0;

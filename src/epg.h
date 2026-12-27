@@ -3,12 +3,20 @@
 #include <QHash>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 struct Programme {
     qint64 start = 0; // unix seconds, UTC
     qint64 stop = 0;
     QString title, subtitle, desc;
     QString episode; // "S3 E2", or empty
+    // For recordings
+    QStringList categories, directors, actors;
+    QString image, poster; // wide and tall picture
+    QString date; // first shown: 2023 or 20230415
+    QString id; // the same for every showing of the same episode or film, if the guide has it
+    QString rating;
+    bool fresh = false; // marked as new
 };
 
 using Guide = QHash<QString, QList<Programme>>; // keyed by XMLTV channel id, sorted by start

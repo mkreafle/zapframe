@@ -2,6 +2,7 @@
 #include "channelmodel.h"
 #include "hdhr.h"
 #include "m3u.h"
+#include "recorder.h"
 #include "reminders.h"
 #include "tunerfinder.h"
 #include <QNetworkAccessManager>
@@ -50,6 +51,12 @@ class Backend : public QObject
     Q_PROPERTY(QString monitor READ monitor WRITE setMonitor NOTIFY preferencesChanged) // empty: any
     Q_PROPERTY(QSize windowSize READ windowSize WRITE setWindowSize NOTIFY preferencesChanged)
     Q_PROPERTY(QVariantList reminders READ reminders NOTIFY remindersChanged) // in the same form as search() gives
+    Q_PROPERTY(QVariantList recordings READ recordings NOTIFY recordingsChanged) // the newest first
+    Q_PROPERTY(QVariantList series READ series NOTIFY recordingsChanged)
+    Q_PROPERTY(int recordingNow READ recordingNow NOTIFY recordingsChanged) // how many
+    Q_PROPERTY(int recordingsPlace READ recordingsPlace WRITE setRecordingsPlace NOTIFY preferencesChanged) // 1 this device, 2 a share
+    Q_PROPERTY(QString recordingsFolder READ recordingsFolder NOTIFY preferencesChanged)
+    Q_PROPERTY(int recordingsMargin READ recordingsMargin WRITE setRecordingsMargin NOTIFY preferencesChanged) // 0 none to 3 long
     Q_PROPERTY(int hiddenCount READ hiddenCount NOTIFY hiddenChanged)
     Q_PROPERTY(QString version READ version CONSTANT)
 public:
@@ -86,6 +93,14 @@ public:
     int rewindSize() const { return qBound(1, m_settings.value("rewind/size", 10).toInt(), 1000); }
     void setRewindSize(int v) { set("rewind/size", v); }
     static QString rewindFolder();
+    QVariantList recordings() const;
+    QVariantList series() const;
+    int recordingNow() const { return m_recorder.running(); }
+    int recordingsPlace() const { return qBound(1, m_settings.value("recordings/place", 1).toInt(), 2); }
+    void setRecordingsPlace(int v) { set("recordings/place", v); placeRecordings(); }
+    QString recordingsFolder() const; // or the share's address
+    int recordingsMargin() const { return qBound(0, m_settings.value("recordings/margin", 1).toInt(), 3); }
+    void setRecordingsMargin(int v) { set("recordings/margin", v); placeRecordings(); }
     QString shareProblem() const { return m_shareProblem; }
     bool shareBusy() const { return m_shareBusy; }
     // which is "rewind" or "recordings"
@@ -127,6 +142,19 @@ public:
     Q_INVOKABLE QVariantList search(const QString &text) const;
     Q_INVOKABLE void toggleReminder(const QString &source, int id, double start);
     Q_INVOKABLE bool hasReminder(const QString &source, int id, double start) const;
+    // Without a programme in the guide, two hours of the channel.
+    Q_INVOKABLE void record(int id, double start);
+    Q_INVOKABLE void recordSeries(int id, double start, bool onlyNew);
+    Q_INVOKABLE void stopRecording(const QString &recording); // or take it off the plan
+    Q_INVOKABLE void deleteRecording(const QString &recording);
+    Q_INVOKABLE void removeSeries(const QString &rule);
+    Q_INVOKABLE QString recordingAt(const QString &source, int id, double start) const; // empty if it isn't planned
+    Q_INVOKABLE QString recordingOn(const QString &source, int id) const; // the one running there
+    Q_INVOKABLE QString seriesOf(const QString &source, int id, const QString &title) const;
+    Q_INVOKABLE QString recordingConflict(int id, double start) const; // in words, or empty
+    Q_INVOKABLE QVariantMap recording(const QString &recording) const;
+    Q_INVOKABLE QVariantMap recordingFile(const QString &recording) const; // address, user, password, path, growing; empty if there is none
+    Q_INVOKABLE void keepPosition(const QString &recording, double seconds) { m_recorder.setPosition(recording, int(seconds)); }
     Q_INVOKABLE void markWatched(int id);
     Q_INVOKABLE int lastChannel() const { return m_recent.value(0); }
     Q_INVOKABLE int previousChannel() const { return m_recent.value(1); }
@@ -151,6 +179,8 @@ signals:
     void remindersChanged();
     void reminderDue(const QVariantMap &reminder);
     void hiddenChanged();
+    void recordingsChanged();
+    void recordingFailed(const QVariantMap &recording);
     void ready(); // channel list loaded
 
 private:
@@ -182,10 +212,15 @@ private:
     QList<int> loadIds(const char *name) const;
     QString guideCachePath() const;
     void checkReminders();
+    void placeRecordings();
+    void planRecordings();
+    Session::Stream stream(int id) const;
+    Programme programmeAt(int id, qint64 start) const;
     void saveReminders();
     void forgetReminders(const QString &source); // its channels are gone
 
     QSettings m_settings;
+    Recorder m_recorder;
     QNetworkAccessManager m_net;
     ChannelModel m_channels;
     QString m_source;

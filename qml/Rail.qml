@@ -8,11 +8,13 @@ FocusScope {
     property bool canWatch
     signal chosen(string page)
     signal entered
+    signal quit
     property bool atQuit: false
     onActiveFocusChanged: atQuit = false
     readonly property var pages: [
         { id: "browse", name: "Channels", icon: "live_tv" },
         { id: "guide", name: "Guide", icon: "calendar_view_day" },
+        { id: "recordings", name: "Recordings", icon: "record" },
         { id: "settings", name: "Settings", icon: "settings" }]
     width: 124
 
@@ -20,7 +22,7 @@ FocusScope {
         const at = pages.findIndex(p => p.id === page)
         e.accepted = true
         if (atQuit) {
-            if (Theme.isOk(e)) { if (!e.isAutoRepeat) Qt.quit() }
+            if (Theme.isOk(e)) { if (!e.isAutoRepeat) rail.quit() }
             else if (e.key === Qt.Key_Up) atQuit = false
             else if (e.key === Qt.Key_Right) rail.entered()
             else if (e.key === Qt.Key_Escape && canWatch) rail.chosen("watch")
@@ -61,7 +63,7 @@ FocusScope {
                 onTapped: { rail.chosen(modelData.id); rail.entered() }
             }
         }
-        Entry { name: "Quit"; icon: "power"; selected: rail.atQuit; onTapped: Qt.quit() }
+        Entry { name: "Quit"; icon: "power"; selected: rail.atQuit; onTapped: rail.quit() }
     }
     Entry {
         anchors { bottom: parent.bottom; bottomMargin: 12 }

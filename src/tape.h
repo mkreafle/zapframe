@@ -34,6 +34,7 @@ public:
     qint64 timeAt(qint64 offset) const;
     qint64 startAt(qint64 time) const; // where to start reading for that time: a key frame if they are marked
     qint64 cutAfter(qint64 offset) const; // the next interruption, or -1
+    qint64 lastCut() const; // where the current connection began
     bool onStorage() const; // false while everything is in memory
     // The programme tables that a player needs before it understands anything after this offset.
     QByteArray tables(qint64 offset) const;

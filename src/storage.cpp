@@ -18,6 +18,7 @@ public:
     explicit LocalFile(const QString &path) : file(path) {}
     qint64 read(qint64 at, char *to, qint64 most) override { return file.seek(at) ? file.read(to, most) : -1; }
     bool write(qint64 at, const char *from, qint64 size) override { return file.seek(at) && file.write(from, size) == size && file.flush(); }
+    qint64 size() override { return file.size(); }
     QFile file;
 };
 
@@ -28,7 +29,7 @@ public:
     std::unique_ptr<StorageFile> open(const QString &path, Mode mode) override
     {
         auto f = std::make_unique<LocalFile>(m_dir.filePath(path));
-        return f->file.open(mode == Read ? QIODevice::ReadOnly : QIODevice::ReadWrite | QIODevice::Truncate) ? std::move(f) : nullptr;
+        return f->file.open(mode == Read ? QIODevice::ReadOnly : mode == Append ? QIODevice::ReadWrite : QIODevice::ReadWrite | QIODevice::Truncate) ? std::move(f) : nullptr;
     }
     bool makePath(const QString &path) override { return m_dir.mkpath(path); }
     bool remove(const QString &path) override { return QFileInfo(m_dir.filePath(path)).isDir() ? m_dir.rmdir(path) : m_dir.remove(path); }
@@ -141,7 +142,7 @@ public:
         {
             if (m_f && m_session == m_s->m_session)
                 return 0;
-            m_f = smb2_open(smb, m_path.constData(), m_mode == Read ? O_RDONLY : again ? O_RDWR : O_RDWR | O_CREAT | O_TRUNC);
+            m_f = smb2_open(smb, m_path.constData(), m_mode == Read ? O_RDONLY : again ? O_RDWR : m_mode == Append ? O_RDWR | O_CREAT : O_RDWR | O_CREAT | O_TRUNC);
             m_session = m_s->m_session;
             if (m_f)
                 return 0;
@@ -149,6 +150,12 @@ public:
             return rc ? -nterror_to_errno(rc) : -EIO;
         }
         bool start() { return m_s->call([this](smb2_context *smb) { return open(smb, false); }) >= 0; }
+        qint64 size() override
+        {
+            smb2_stat_64 st{};
+            const int rc = m_s->call([&](smb2_context *smb) { const int rc = open(smb, true); return rc < 0 ? rc : smb2_fstat(smb, m_f, &st); });
+            return rc < 0 ? -1 : qint64(st.smb2_size);
+        }
         qint64 read(qint64 at, char *to, qint64 most) override
         {
             qint64 done = 0;

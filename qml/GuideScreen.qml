@@ -7,6 +7,7 @@ FocusScope {
     property int tick
     signal picked(int id)
     signal leaveLeft
+    signal offered(int id, var programme) // what can be done with it
 
     readonly property int span: 7200 // seconds shown across the grid
     readonly property int nameWidth: 220
@@ -21,11 +22,10 @@ FocusScope {
     readonly property var hovered: under?.modelData ?? null
     readonly property var shown: hovered ?? selected
 
-    // What is on is watched; what is still to come can be asked for.
+    // What is on is watched; for what is still to come there are choices.
     readonly property bool later: !!selected && selected.start > nowSecs
-    readonly property bool reminded: { backend.reminders; return later && backend.hasReminder(backend.source, selectedId, selected.start) }
     function pick(id, p) {
-        if (p && p.start > Date.now() / 1000) backend.toggleReminder(backend.source, id, p.start)
+        if (p && p.start > Date.now() / 1000) offered(id, p)
         else picked(id)
     }
 
@@ -130,7 +130,7 @@ FocusScope {
                             visible: parent.width > 30
                             verticalAlignment: Text.AlignVCenter
                             text: (modelData.start < guide.from ? "◂ " : "") + modelData.title
-                            rightPadding: bell.visible ? 22 : 0
+                            rightPadding: (bell.visible ? 22 : 0) + (dot.visible ? 18 : 0)
                             color: chosen && rows.activeFocus ? Theme.primaryInk : airing ? Theme.secondaryInk : Theme.dim; font.pixelSize: 17
                         }
                         Icon {
@@ -139,6 +139,13 @@ FocusScope {
                             anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                             name: "notifications"; size: 20; color: chosen && rows.activeFocus ? Theme.primaryInk : Theme.primary
                         }
+                        Rectangle {
+                            id: dot
+                            visible: { backend.recordings; return parent.width > 40 && !!backend.recordingAt(backend.source, row.channelId, modelData.start) }
+                            anchors { right: parent.right; rightMargin: bell.visible ? 32 : 10; verticalCenter: parent.verticalCenter }
+                            width: 12; height: 12; radius: 6; color: Theme.recording
+                        }
+                        TapHandler { enabled: desktop.active; acceptedButtons: Qt.RightButton; onTapped: { rows.currentIndex = row.index; guide.cursor = Math.max(begin, guide.nowSecs); guide.offered(row.channelId, modelData) } }
                         Hover {
                             onHoveredChanged: if (hovered) guide.under = parent; else if (guide.under === parent) guide.under = null
                         }
@@ -162,7 +169,7 @@ FocusScope {
             else if (e.key === Qt.Key_PageDown) currentIndex = Math.min(count - 1, currentIndex + 7)
             else if (e.key === Qt.Key_PageUp) currentIndex = Math.max(0, currentIndex - 7)
             else if (e.key === Qt.Key_Home) guide.toNow()
-            else if (e.key === Qt.Key_F) { if (!e.isAutoRepeat) backend.toggleFavourite(guide.selectedId) }
+            else if (e.key === Qt.Key_F) { if (!e.isAutoRepeat && count) guide.offered(guide.selectedId, p ?? null) }
             else e.accepted = false
         }
     }

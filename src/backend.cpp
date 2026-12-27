@@ -13,8 +13,15 @@
 
 using namespace std::chrono_literals;
 
-Backend::Backend(QObject *parent) : QObject(parent)
+Backend::Backend(QObject *parent)
+    : QObject(parent), m_recorder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/recordings.json")
 {
+    placeRecordings();
+    connect(&m_recorder, &Recorder::changed, this, &Backend::recordingsChanged);
+    connect(&m_recorder, &Recorder::finished, this, [this](const QString &id) {
+        if (const Recording *r = m_recorder.find(id); r && r->state == Recording::Failed)
+            emit recordingFailed(recording(id));
+    });
     m_account = {m_settings.value("account/server").toString(), m_settings.value("account/user").toString(),
                  m_settings.value("account/password").toString(), m_settings.value("account/epgUrl").toString()};
     m_tuner.baseUrl = m_settings.value("tuner/address").toString();
@@ -106,6 +113,7 @@ void Backend::saveShare(const QString &which, const QString &typed, const QStrin
             m_settings.setValue(which + "/user", user.trimmed());
             m_settings.setValue(which + "/password", password);
             saveSettings();
+            placeRecordings();
             emit preferencesChanged();
         }
         emit shareChanged();
@@ -493,6 +501,7 @@ void Backend::setChannels(const QList<Channel> &channels, const QString &ifEmpty
     if (channels.isEmpty())
         return setError(ifEmpty);
     m_channels.setChannels(channels);
+    planRecordings();
     emit ready();
 }
 
@@ -617,6 +626,7 @@ void Backend::applyGuide(const QByteArray &data, bool fromCache)
         ++m_guideRevision;
         m_guideStatus = QStringLiteral("Guide covers %1 channels").arg(listing.guide.size());
         emit guideChanged();
+        planRecordings();
         if (!fromCache) {
             QSaveFile file(guideCachePath());
             if (file.open(QFile::WriteOnly)) {
@@ -704,6 +714,7 @@ QVariantList Backend::search(const QString &text) const
             map["subtitle"] = Epg::episodeLine(hit.programme);
             map["desc"] = hit.programme.desc;
             map["stop"] = hit.programme.stop;
+            map["film"] = Library::isFilm(hit.programme);
         }
         out << map;
     }
@@ -751,8 +762,166 @@ void Backend::saveReminders()
     emit remindersChanged();
 }
 
+QString Backend::recordingsFolder() const
+{
+    if (recordingsPlace() == 2)
+        return share("recordings").value("address").toString();
+    const QString other = m_settings.value("recordings/folder").toString();
+    return other.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::MoviesLocation) + "/Zapper" : other;
+}
+
+void Backend::placeRecordings()
+{
+    const QVariantMap s = recordingsPlace() == 2 ? share("recordings") : QVariantMap{};
+    static constexpr int margins[][2] = {{0, 0}, {60, 180}, {120, 300}, {300, 900}};
+    const auto &m = margins[recordingsMargin()];
+    m_recorder.setSettings({recordingsFolder(), s.value("user").toString(), s.value("password").toString(),
+                            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/unsaved-recordings", m[0], m[1]});
+}
+
+Session::Stream Backend::stream(int id) const
+{
+    const QString agent = userAgent(id);
+    return {streamUrl(id, false), streamUrl(id, true), agent.isEmpty() ? "Zapper/" APP_VERSION : agent.toUtf8(), referrer(id).toUtf8()};
+}
+
+void Backend::planRecordings()
+{
+    if (!m_channels.all().isEmpty())
+        m_recorder.plan(m_source, m_channels.all(), [this](int id) { return m_channels.programmes(id); }, [this](int id) { return stream(id); });
+}
+
+Programme Backend::programmeAt(int id, qint64 start) const
+{
+    const QList<Programme> list = m_channels.programmes(id);
+    const int at = Epg::indexAt(list, start);
+    return at < 0 ? Programme{} : list[at];
+}
+
+void Backend::record(int id, double start)
+{
+    const Channel *c = m_channels.find(id);
+    if (!c)
+        return;
+    Recording r;
+    r.source = m_source;
+    r.channel = id;
+    r.number = c->number;
+    r.name = c->name;
+    r.stream = stream(id);
+    r.programme = programmeAt(id, qint64(start));
+    if (!r.programme.start) {
+        r.programme.start = QDateTime::currentSecsSinceEpoch();
+        r.programme.stop = r.programme.start + 7200;
+        r.programme.title = c->name;
+    }
+    m_recorder.add(r);
+}
+
+void Backend::recordSeries(int id, double start, bool onlyNew)
+{
+    const Programme p = programmeAt(id, qint64(start));
+    if (p.title.isEmpty())
+        return;
+    record(id, start); // this one in any case
+    m_recorder.addSeries({{}, p.title, m_source, id, onlyNew});
+    planRecordings();
+}
+
+void Backend::stopRecording(const QString &id) { m_recorder.stop(id); }
+void Backend::deleteRecording(const QString &id) { m_recorder.remove(id, true); }
+void Backend::removeSeries(const QString &id) { m_recorder.removeSeries(id); }
+
+QString Backend::recordingAt(const QString &source, int id, double start) const
+{
+    const Recording *r = m_recorder.find(source, id, qint64(start));
+    return r ? r->id : QString();
+}
+
+QString Backend::recordingOn(const QString &source, int id) const
+{
+    for (const Recording &r : m_recorder.recordings())
+        if (r.state == Recording::Running && r.source == source && r.channel == id)
+            return r.id;
+    return {};
+}
+
+QString Backend::seriesOf(const QString &source, int id, const QString &title) const
+{
+    for (const Series &s : m_recorder.series())
+        if (s.source == source && (!s.channel || s.channel == id) && !s.title.compare(title, Qt::CaseInsensitive))
+            return s.id;
+    return {};
+}
+
+QString Backend::recordingConflict(int id, double start) const
+{
+    if (!onTuner() || m_tuner.tuners <= 0)
+        return {};
+    const Programme p = programmeAt(id, qint64(start));
+    const auto &s = m_recorder.settings();
+    for (const Recording &r : m_recorder.recordings()) // the same channel needs no other tuner
+        if ((r.state == Recording::Planned || r.state == Recording::Running) && r.source == m_source && r.channel == id
+            && r.programme.start - s.before <= p.start && r.programme.stop + s.after >= p.stop)
+            return {};
+    const int busy = m_recorder.busyAt(m_source, p.start - s.before, p.stop + s.after);
+    return busy < m_tuner.tuners ? QString() : m_tuner.tuners == 1 ? QStringLiteral("The tuner is already recording something else then.")
+                                                                   : QStringLiteral("All %1 tuners are already recording then.").arg(m_tuner.tuners);
+}
+
+QVariantMap Backend::recording(const QString &id) const
+{
+    const Recording *r = m_recorder.find(id);
+    if (!r)
+        return {};
+    const Programme &p = r->programme;
+    static const char *const states[] = {"planned", "running", "finishing", "waiting", "done", "failed"};
+    return {{"id", r->id}, {"source", r->source}, {"channel", r->channel}, {"num", r->number}, {"name", r->name}, {"title", p.title},
+            {"subtitle", Epg::episodeLine(p)}, {"desc", p.desc}, {"start", p.start}, {"stop", p.stop}, {"film", Library::isFilm(p)},
+            {"image", p.image.isEmpty() ? p.poster : p.image}, {"state", states[r->state]}, {"problem", r->problem}, {"size", r->size},
+            {"began", r->began}, {"ended", r->ended}, {"position", r->position}, {"series", r->series}, {"path", r->path}};
+}
+
+QVariantList Backend::recordings() const
+{
+    QVariantList out;
+    const auto &list = m_recorder.recordings();
+    for (auto it = list.rbegin(); it != list.rend(); ++it)
+        out << recording(it->id);
+    return out;
+}
+
+QVariantList Backend::series() const
+{
+    QVariantList out;
+    for (const Series &s : m_recorder.series()) {
+        const Channel *c = s.source == m_source ? m_channels.find(s.channel) : nullptr;
+        int planned = 0;
+        for (const Recording &r : m_recorder.recordings())
+            planned += r.series == s.id && r.state == Recording::Planned;
+        out << QVariantMap{{"id", s.id}, {"title", s.title}, {"source", s.source}, {"onlyNew", s.onlyNew}, {"planned", planned},
+                           {"num", c ? c->number : QString()}, {"name", c ? c->name : QString()}};
+    }
+    return out;
+}
+
+QVariantMap Backend::recordingFile(const QString &id) const
+{
+    const Recording *r = m_recorder.find(id);
+    if (!r || r->state == Recording::Planned)
+        return {};
+    const auto &s = m_recorder.settings();
+    if (!r->spare.isEmpty() && r->base <= 0) // on this device until the library is back
+        return {{"address", QFileInfo(r->spare).path()}, {"user", ""}, {"password", ""}, {"path", QFileInfo(r->spare).fileName()}, {"growing", r->state == Recording::Running}};
+    const QString path = r->state == Recording::Done ? r->path + ".ts" : r->temporary;
+    if (path.isEmpty() || r->state == Recording::Failed)
+        return {};
+    return {{"address", s.address}, {"user", s.user}, {"password", s.password}, {"path", path}, {"growing", r->state == Recording::Running}};
+}
+
 void Backend::forgetReminders(const QString &source)
 {
+    m_recorder.forget(source);
     if (m_reminders.removeIf([&](const Reminder &r) { return r.source == source; }))
         saveReminders();
 }
@@ -788,7 +957,7 @@ QVariantMap Backend::channel(int id) const
     const qint64 t = QDateTime::currentSecsSinceEpoch();
     const auto pack = [](const Programme &p) {
         return QVariantMap{{"title", p.title}, {"subtitle", Epg::episodeLine(p)}, {"desc", p.desc},
-                           {"start", p.start}, {"stop", p.stop}};
+                           {"start", p.start}, {"stop", p.stop}, {"film", Library::isFilm(p)}};
     };
     if (const int now = Epg::indexAt(list, t); now >= 0)
         map["now"] = pack(list[now]);
@@ -831,7 +1000,7 @@ QVariantList Backend::programmes(int id, double from, double to) const
             break;
         if (p.stop > from)
             out << QVariantMap{{"title", p.title}, {"subtitle", Epg::episodeLine(p)}, {"desc", p.desc},
-                               {"start", p.start}, {"stop", p.stop}};
+                               {"start", p.start}, {"stop", p.stop}, {"film", Library::isFilm(p)}};
     }
     return out;
 }

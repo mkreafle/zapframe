@@ -17,6 +17,7 @@ QtObject {
     readonly property color primaryInk: "#003258"
     readonly property color secondary: "#3b4858"
     readonly property color secondaryInk: "#d6e3f7"
+    readonly property color recording: "#ff5449"
     readonly property color error: "#ffb4ab"
     readonly property color errorContainer: "#93000a"
     readonly property color errorInk: "#ffdad6"
@@ -31,6 +32,7 @@ QtObject {
         const days = Math.round((new Date(day.getFullYear(), day.getMonth(), day.getDate()) - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000)
         return (days === 0 ? "" : days === 1 ? "Tomorrow " : Qt.formatDate(day, days < 7 ? "ddd " : "ddd d MMM ")) + clock(p.start)
     }
+    function day(secs) { return Qt.formatDate(new Date(secs * 1000), "ddd d MMM") }
     function progress(start, stop) {
         return stop > start ? Math.max(0, Math.min(1, (Date.now() / 1000 - start) / (stop - start))) : 0
     }

@@ -15,7 +15,66 @@ Window {
     property int currentId: 0
     property int tick: 0
     property bool started: false
-    readonly property var current: { tick; backend.guideRevision; return backend.channel(currentId) }
+    readonly property var current: {
+        tick; backend.guideRevision
+        if (!recordingId) return backend.channel(currentId)
+        const r = playing
+        return { num: r.num, name: r.name, logo: r.image, now: r }
+    }
+
+    // A recording being watched instead of a channel.
+    property string recordingId
+    property var playing: ({})
+    readonly property bool hasPicture: currentId > 0 || recordingId !== ""
+    function playRecording(id, fromStart) {
+        const file = backend.recordingFile(id)
+        if (!file.path) return
+        leaveRecording()
+        zapTimer.stop()
+        playing = backend.recording(id)
+        recordingId = id; slept = false
+        backend.clearProblem()
+        player.playFile(file, fromStart ? 0 : playing.position)
+        show("watch")
+    }
+    function leaveRecording() {
+        if (!recordingId) return
+        // One that was seen to the end begins at the beginning next time.
+        const at = player.position
+        backend.keepPosition(recordingId, at > player.newest - 60 && !player.growing ? 0 : at)
+        recordingId = ""
+    }
+    function endRecording() { leaveRecording(); player.stop(); show("recordings") }
+    Timer { interval: 30000; repeat: true; running: root.recordingId !== ""; onTriggered: if (player.position > 0) backend.keepPosition(root.recordingId, player.position) }
+
+    // What can be done with a programme. Without one, with what is on this channel.
+    function offer(source, id, p) {
+        const here = source === backend.source, now = Date.now() / 1000, items = []
+        const live = !p || p.start <= now, start = p ? p.start : now
+        const running = live ? backend.recordingOn(source, id) : "", planned = running || (p ? backend.recordingAt(source, id, start) : "")
+        const rule = p ? backend.seriesOf(source, id, p.title) : ""
+        if (live && here && page !== "watch") items.push({ name: "Watch", run: () => watchChannel(id) })
+        if (running) items.push({ name: "Stop Recording", note: "Keeps the part that is recorded.", run: () => backend.stopRecording(running) })
+        else if (planned) items.push({ name: "Don't Record", run: () => backend.stopRecording(planned) })
+        else if (here) items.push({ name: "Record", note: p ? backend.recordingConflict(id, start) : "There is no guide for this, so two hours or until you stop it.", run: () => backend.record(id, start) })
+        if (rule) items.push({ name: "Stop Recording the Series", note: "Keeps what was recorded.", run: () => backend.removeSeries(rule) })
+        else if (here && p && !p.film) {
+            items.push({ name: "Record Every Episode", run: () => backend.recordSeries(id, start, false) })
+            items.push({ name: "Record New Episodes", note: "Leaves out what the guide doesn't mark as new.", run: () => backend.recordSeries(id, start, true) })
+        }
+        if (!live) items.push({ name: backend.hasReminder(source, id, start) ? "Remove Reminder" : "Remind Me", run: () => backend.toggleReminder(source, id, start) })
+        if (here && page !== "watch") items.push({ name: backend.channel(id).favourite ? "Remove Channel from Favourites" : "Add Channel to Favourites", run: () => { backend.toggleFavourite(id); tick++ } })
+        const c = here ? backend.channel(id) : p
+        choices.ask(p?.title ?? c.name, (p ? Theme.when(p) + "  ·  " : "") + c.num + "  " + c.name, items)
+    }
+
+    // Closing would interrupt a recording, so that is asked first.
+    property bool leaving: false
+    function quit() {
+        if (!backend.recordingNow || leaving) { leaving = true; leaveRecording(); player.stop(); return Qt.quit() }
+        choices.ask("Zapper is recording", "Closing it now interrupts the recording.", [{ name: "Keep Recording", run: () => {} },
+            { name: "Quit", note: "It goes on if you open Zapper again before the programme ends.", run: () => { leaving = true; quit() } }])
+    }
 
     readonly property bool isFull: visibility === Window.FullScreen
     function setFull(full) {
@@ -35,6 +94,7 @@ Window {
     function tune(id, delay) {
         wantedId = 0
         if (!id) return
+        leaveRecording()
         slept = false
         currentId = id
         watch.steering = false
@@ -55,9 +115,9 @@ Window {
         else if (name === "login") login.load()
         else { pages[name].open(); pages[name].focusContent() }
     }
-    readonly property var pages: ({ browse: browse, guide: guide, settings: settings })
+    readonly property var pages: ({ browse: browse, guide: guide, recordings: recordings, settings: settings })
     function watchChannel(id) {
-        if (id !== currentId || !player.wanted) tune(id, 0)
+        if (id !== currentId || !player.wanted || recordingId) tune(id, 0)
         show("watch")
     }
 
@@ -65,9 +125,9 @@ Window {
         if (desktop.active) setFull(backend.fullScreen && !startWindowed)
         show(backend.hasSource ? "browse" : "login")
     }
-    onClosing: player.stop()
+    onClosing: e => { if (backend.recordingNow && !leaving) { e.accepted = false; quit() } else { leaveRecording(); player.stop() } }
     // Ctrl+Q quits from anywhere; F11 toggles full screen
-    Shortcut { sequences: ["Ctrl+Q"]; onActivated: Qt.quit() }
+    Shortcut { sequences: ["Ctrl+Q"]; onActivated: root.quit() }
     Shortcut { sequences: ["F11"]; onActivated: root.toggleFull() }
     component VolumeKey: Shortcut { enabled: desktop.active && !root.typing }
     readonly property bool typing: page === "login" || keyboard.visible || (page === "settings" && settings.sharing)
@@ -101,7 +161,7 @@ Window {
     Timer { interval: 15000; running: true; repeat: true; onTriggered: root.tick++ }
 
     // Sleep timer: off, a number of minutes, or the end of the programme (-1).
-    readonly property var sleepChoices: [0, 15, 30, 45, 60, 90, 120].concat(current.now ? [-1] : [])
+    readonly property var sleepChoices: [0, 15, 30, 45, 60, 90, 120].concat(current.now && !recordingId ? [-1] : [])
     property int sleepChoice: 0
     property double sleepAt: 0
     property bool slept: false
@@ -123,7 +183,9 @@ Window {
             if (left <= 0) {
                 root.setSleep(0)
                 if (!player.wanted) return
-                zapTimer.stop(); player.stop(); root.slept = true; root.show("watch")
+                zapTimer.stop()
+                if (root.recordingId) { root.endRecording(); return }
+                player.stop(); root.slept = true; root.show("watch")
             } else if (left <= 60 && warned !== root.sleepAt && player.wanted) {
                 warned = root.sleepAt
                 prompt.ask({ kind: "sleep", title: "Sleep timer", text: "TV stops in a minute", yes: "Keep Watching", no: "OK", seconds: Math.ceil(left), accept: () => root.setSleep(0) })
@@ -144,13 +206,14 @@ Window {
     onWatchingChanged: watchingSince = watching ? Math.floor(Date.now() / 1000) : 0
     readonly property var shared: {
         if (!watching || !backend.discord) return {}
+        if (backend.discord === 2 && recordingId) return { title: playing.title, episode: playing.subtitle, channel: playing.name, synopsis: playing.desc, start: watchingSince }
         if (backend.discord === 1 || !current.name) return { start: watchingSince }
         const p = current.now
         return p ? { title: p.title, episode: p.subtitle, channel: current.name, synopsis: p.desc, start: p.start, stop: p.stop } : { title: current.name, start: watchingSince }
     }
     Binding { target: discord; property: "activity"; value: root.shared }
     Binding { target: discord; property: "enabled"; value: backend.discord > 0 }
-    Binding { target: keepAwake; property: "active"; value: backend.keepAwake && player.wanted && headset.worn && !pausedLong.done }
+    Binding { target: keepAwake; property: "active"; value: backend.recordingNow > 0 || (backend.keepAwake && player.wanted && headset.worn && !pausedLong.done) }
     Timer { id: pausedLong; property bool done: false; interval: 3600000; running: player.paused; onRunningChanged: done = false; onTriggered: done = true }
 
     Connections {
@@ -161,6 +224,10 @@ Window {
             prompt.ask({ kind: "reminder", title: (r.start > Date.now() / 1000 ? "Starting now" : "Started at " + Theme.clock(r.start)) + " on " + r.num + "  " + r.name,
                 text: r.title, more: r.subtitle, yes: "Watch", no: "Dismiss", seconds: 60, accept: () => root.follow(r) })
         }
+        function onRecordingFailed(r) {
+            prompt.ask({ kind: "failed", title: "Recording failed", text: r.title, more: r.problem, yes: "Show", no: "OK", seconds: 60, accept: () => root.show("recordings") })
+        }
+        function onRecordingsChanged() { if (root.recordingId && player.growing && backend.recording(root.recordingId).state !== "running") player.growing = false }
         function onReady() {
             browse.setCategory(browse.category)
             if (root.page === "browse") browse.focusContent()
@@ -170,12 +237,12 @@ Window {
             root.started = true
         }
         function onSourceChanged() {
-            zapTimer.stop(); player.stop(); root.currentId = 0
+            zapTimer.stop(); root.leaveRecording(); player.stop(); root.currentId = 0
             browse.search = ""; browse.setCategory("")
             if (root.page !== "settings") root.show("browse")
         }
         function onAccountChanged() {
-            if (!backend.hasSource && root.page !== "login") { player.stop(); root.currentId = 0; root.show("login") }
+            if (!backend.hasSource && root.page !== "login") { root.leaveRecording(); player.stop(); root.currentId = 0; root.show("login") }
         }
     }
 
@@ -190,7 +257,8 @@ Window {
         }
         Component.onCompleted: placeTape()
         volume: !desktop.active ? 100 : backend.muted ? 0 : backend.volume
-        onStateChanged: if (state === Player.Failed || (state === Player.Reconnecting && attempt > 1)) backend.explainFailure(root.currentId)
+        onFileEnded: root.endRecording()
+        onStateChanged: if (!root.recordingId && (state === Player.Failed || (state === Player.Reconnecting && attempt > 1))) backend.explainFailure(root.currentId)
     }
 
     Item { // laid out for the Deck's 1280x800 and scaled to whatever the screen is
@@ -210,6 +278,9 @@ Window {
             sleepText: root.sleepText; slept: root.slept
             onSleepChanged: by => root.stepSleep(by)
             onAgain: root.tune(root.currentId, 0)
+            recordingThis: { backend.recordings; return !root.recordingId && !!backend.recordingOn(backend.source, root.currentId) }
+            onRecordAsked: root.offer(backend.source, root.currentId, root.current.now ?? null)
+            onOpenRecordings: root.show("recordings")
             onZap: by => root.zap(by)
             onLastChannel: root.tune(backend.previousChannel(), 0)
             onOpenBrowse: root.show("browse")
@@ -222,7 +293,7 @@ Window {
             anchors.fill: parent
             visible: root.page !== "watch"
             Rectangle { anchors.fill: parent; color: "#80000000" }
-            MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.BackButton; onClicked: if (root.currentId) root.show("watch") }
+            MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.BackButton; onClicked: if (root.hasPicture) root.show("watch") }
 
             Rectangle {
                 id: shell
@@ -230,13 +301,13 @@ Window {
                 radius: 40; color: Theme.container
                 MouseArea { // clicks and scrolling stop here
                     anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: e => e.accepted = true
-                    onClicked: e => { if (e.button === Qt.BackButton && root.currentId && root.page !== "login") root.show("watch") }
+                    onClicked: e => { if (e.button === Qt.BackButton && root.hasPicture && root.page !== "login") root.show("watch") }
                 }
 
                 Keys.onPressed: e => {
                     if (root.page === "login") return
                     e.accepted = true
-                    if (e.key === Qt.Key_Escape || e.key === Qt.Key_Backspace) { if (root.currentId) root.show("watch"); else rail.forceActiveFocus() }
+                    if (e.key === Qt.Key_Escape || e.key === Qt.Key_Backspace) { if (root.hasPicture) root.show("watch"); else rail.forceActiveFocus() }
                     else if (e.key === Qt.Key_G) root.show(root.page === "guide" ? "browse" : "guide")
                     else if (e.key === Qt.Key_Menu || e.key === Qt.Key_S) root.show(root.page === "settings" ? "browse" : "settings")
                     else e.accepted = false
@@ -246,13 +317,14 @@ Window {
                     id: rail
                     height: parent.height
                     visible: root.page !== "login"
-                    page: root.page; canWatch: root.currentId > 0
+                    page: root.page; canWatch: root.hasPicture
                     onChosen: name => {
                         if (name === "watch") return root.show("watch")
                         root.page = name
                         root.pages[name].open()
                         rail.forceActiveFocus()
                     }
+                    onQuit: root.quit()
                     onEntered: root.pages[root.page].focusContent()
                 }
                 Rectangle {
@@ -269,6 +341,16 @@ Window {
                             visible: root.page === "browse"
                             currentId: root.currentId; tick: root.tick; keyboard: keyboard
                             onPicked: id => root.watchChannel(id)
+                            onOffered: hit => root.offer(hit.source, hit.id, hit)
+                            onLeaveLeft: rail.forceActiveFocus()
+                        }
+                        RecordingsScreen {
+                            id: recordings
+                            anchors.fill: parent
+                            visible: root.page === "recordings"
+                            tick: root.tick; choices: choices; playing: root.recordingId
+                            onRemoving: id => { if (id === root.recordingId) { root.leaveRecording(); player.stop() } }
+                            onPlay: (id, fromStart) => { if (id === root.recordingId && player.wanted && !fromStart) root.show("watch"); else root.playRecording(id, fromStart) }
                             onLeaveLeft: rail.forceActiveFocus()
                         }
                         GuideScreen {
@@ -277,6 +359,7 @@ Window {
                             visible: root.page === "guide"
                             currentId: root.currentId; tick: root.tick
                             onPicked: id => root.watchChannel(id)
+                            onOffered: (id, p) => root.offer(backend.source, id, p)
                             onLeaveLeft: rail.forceActiveFocus()
                         }
                         SettingsScreen {
@@ -301,11 +384,12 @@ Window {
                     }
                     Hints {
                         anchors { left: parent.left; leftMargin: 26; bottom: parent.bottom; bottomMargin: 18 }
-                        readonly property var tv: root.currentId ? [["B", "Esc", "Back to TV", [Qt.Key_Escape]]] : []
+                        readonly property var tv: root.hasPicture ? [["B", "Esc", "Back to TV", [Qt.Key_Escape]]] : []
                         entries: rail.atQuit ? [["A", "Enter", "Quit", [Qt.Key_Return]]].concat(tv)
-                               : root.page === "browse" && browse.finding ? (browse.hit ? [["A", "Enter", !browse.hitLater ? "Watch" : browse.hitReminded ? "Remove reminder" : "Remind me", [Qt.Key_Return]]] : []).concat([[gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], ["☰", "S", "Settings", [Qt.Key_S]]]).concat(tv)
+                               : root.page === "browse" && browse.finding ? (browse.hit ? [["A", "Enter", browse.hitLater ? "Record, remind" : "Watch", [Qt.Key_Return]]] : []).concat([[gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], ["☰", "S", "Settings", [Qt.Key_S]]]).concat(tv)
                                : root.page === "browse" ? [["A", "Enter", "Watch", [Qt.Key_Return]], ["X", "F", "Favourite", [Qt.Key_F]], ["Y", "G", "Guide", [Qt.Key_G]], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], ["☰", "S", "Settings", [Qt.Key_S]]].concat(tv)
-                               : root.page === "guide" ? [["A", "Enter", !guide.later ? "Watch channel" : guide.reminded ? "Remove reminder" : "Remind me", [Qt.Key_Return]], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "2 hours", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], [gamepad.oneHanded ? "R2" : "L2", "Home", "Now", [Qt.Key_Home]], ["X", "F", "Favourite", [Qt.Key_F]]].concat(tv)
+                               : root.page === "guide" ? [["A", "Enter", guide.later ? "Record, remind" : "Watch channel", [Qt.Key_Return]], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "2 hours", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], [gamepad.oneHanded ? "R2" : "L2", "Home", "Now", [Qt.Key_Home]], ["X", "F", "Options", [Qt.Key_F]]].concat(tv)
+                               : root.page === "recordings" ? (recordings.one ? [["A", "Enter", recordings.playable && recordings.one.state === "done" ? "Play" : "Options", [Qt.Key_Return]], ["X", "F", "Options", [Qt.Key_F]]] : []).concat([[gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group", [Qt.Key_BracketLeft, Qt.Key_BracketRight]]]).concat(tv)
                                : root.page === "settings" && settings.sharing ? [["A", "Enter", gamepad.inUse ? "Type or save" : "Next", [Qt.Key_Return]], ["B", "Esc", "Cancel", [Qt.Key_Escape]]]
                                : root.page === "settings" && settings.hiding ? [["A", "Enter", "Hide or show", [Qt.Key_Return]], ["X", "F", "Show all", [Qt.Key_F]], ["B", "Esc", "Done", [Qt.Key_Escape]]]
                                : root.page === "settings" ? [["A", "Enter", "Change", [Qt.Key_Return]]].concat(tv)
@@ -339,10 +423,11 @@ Window {
             }
             Timer { id: volumeTimer; interval: 1500; onTriggered: volumeNote.visible = false }
         }
+        Choices { id: choices; anchors.fill: parent }
         Prompt {
             id: prompt
             anchors.fill: parent
-            ready: !root.typing
+            ready: !root.typing && !choices.visible
             onShown: { root.resting = false; if (idle.running) idle.restart() }
         }
         Saver {

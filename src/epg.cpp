@@ -133,8 +133,42 @@ Guide parse(const QByteArray &xml, QString *error, QList<ChannelInfo> *channels)
                 p.title = r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
             else if (r.name() == u"sub-title" && p.subtitle.isEmpty())
                 p.subtitle = r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
-            else if (r.name() == u"episode-num" && p.episode.isEmpty()) // several systems; the first one understood wins
-                p.episode = episodeLabel(r.readElementText(QXmlStreamReader::IncludeChildElements));
+            else if (r.name() == u"episode-num") { // several systems; the first one understood wins
+                const bool id = r.attributes().value(u"system") == u"dd_progid";
+                const QString text = r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
+                if (id)
+                    p.id = text;
+                else if (p.episode.isEmpty())
+                    p.episode = episodeLabel(text);
+            } else if (r.name() == u"category")
+                p.categories << r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
+            else if (r.name() == u"date" && p.date.isEmpty())
+                p.date = r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
+            else if (r.name() == u"new" || r.name() == u"premiere") {
+                p.fresh = true;
+                r.skipCurrentElement();
+            } else if (r.name() == u"icon" || r.name() == u"image") {
+                const auto a = r.attributes();
+                const int w = a.value(u"width").toInt(), h = a.value(u"height").toInt();
+                const bool tall = a.value(u"type") == u"poster" || h > w;
+                const QString inside = r.name() == u"image" ? r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed() : QString();
+                const QString url = inside.isEmpty() ? a.value(u"src").toString() : inside;
+                if (QString &to = tall ? p.poster : p.image; to.isEmpty())
+                    to = url;
+                if (inside.isEmpty() && r.tokenType() != QXmlStreamReader::EndElement)
+                    r.skipCurrentElement();
+            } else if (r.name() == u"rating" || r.name() == u"credits") {
+                while (r.readNextStartElement()) {
+                    const QString what = r.name().toString();
+                    const QString text = r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
+                    if (what == u"value" && p.rating.isEmpty())
+                        p.rating = text;
+                    else if (what == u"director" && p.directors.size() < 5)
+                        p.directors << text;
+                    else if (what == u"actor" && p.actors.size() < 12)
+                        p.actors << text;
+                }
+            }
             else if (r.name() == u"desc" && p.desc.isEmpty())
                 p.desc = r.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
             else

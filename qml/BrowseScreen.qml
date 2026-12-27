@@ -10,6 +10,7 @@ FocusScope {
     property Item keyboard
     signal picked(int id)
     signal leaveLeft
+    signal offered(var hit)
 
     // Searching and the reminders show programmes as well, in a list of their own.
     readonly property bool finding: category === "search" || category === "reminders"
@@ -21,12 +22,10 @@ FocusScope {
     }
     readonly property var hit: finding ? hits[Math.min(found.currentIndex, hits.length - 1)] ?? null : null
     readonly property bool hitLater: { tick; return !!hit && hit.start > Date.now() / 1000 }
-    readonly property bool hitReminded: { backend.reminders; return hitLater && backend.hasReminder(hit.source, hit.id, hit.start) }
     function takeHit() {
         if (!hit) return
         if (!hitLater) return picked(hit.id)
-        backend.toggleReminder(hit.source, hit.id, hit.start)
-        if (!hits.length) chips.forceActiveFocus()
+        offered(hit)
     }
 
     readonly property int sourceAt: backend.sources.findIndex(s => s.id === backend.source)
@@ -229,7 +228,7 @@ FocusScope {
         highlightMoveDuration: 80
         preferredHighlightBegin: 170; preferredHighlightEnd: height - 170
         highlightRangeMode: ListView.ApplyRange
-        onCountChanged: if (currentIndex >= count) currentIndex = Math.max(0, count - 1)
+        onCountChanged: { if (currentIndex >= count) currentIndex = Math.max(0, count - 1); if (!count && activeFocus) chips.forceActiveFocus() }
         delegate: Rectangle {
             id: result
             required property int index
@@ -244,13 +243,18 @@ FocusScope {
                 Logo { anchors { fill: parent; margins: 6 } source: result.hit.logo ?? ""; number: result.hit.num ?? "" }
             }
             Column {
-                anchors { left: hitArt.right; leftMargin: 16; right: hitBell.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                anchors { left: hitArt.right; leftMargin: 16; right: hitBell.left; rightMargin: 30; verticalCenter: parent.verticalCenter }
                 spacing: 6
                 Label { width: parent.width; text: result.hit.title ?? (result.hit.num + "  " + result.hit.name); font { pixelSize: 20; weight: Font.Medium } }
                 Label {
                     width: parent.width; color: result.live ? Theme.primary : Theme.dim; font.pixelSize: 16
                     text: { browse.tick; return result.hit.start ? [Theme.when(result.hit), result.hit.num + " " + result.hit.name, result.hit.subtitle].filter(t => t).join("  ·  ") : "Channel" }
                 }
+            }
+            Rectangle {
+                visible: { backend.recordings; return result.hit.start > 0 && !!backend.recordingAt(result.hit.source, result.hit.id, result.hit.start) }
+                anchors { right: parent.right; rightMargin: hitBell.visible ? 48 : 20; verticalCenter: parent.verticalCenter }
+                width: 14; height: 14; radius: 7; color: Theme.recording
             }
             Icon {
                 id: hitBell

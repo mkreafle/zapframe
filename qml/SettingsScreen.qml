@@ -17,6 +17,8 @@ FocusScope {
     readonly property var sizes: [5, 10, 20, 50, 100]
     readonly property int sizeAt: Math.max(0, sizes.indexOf(backend.rewindSize))
     readonly property string rewindShare: { backend.rewindPlace; return backend.share("rewind").address }
+    readonly property string recordingsShare: { backend.recordingsPlace; return backend.share("recordings").address }
+    function askRecordings() { sharing = true; shareForm.open("recordings", "Recordings go into folders that Jellyfin, Plex and Kodi understand, with descriptions and pictures.") }
     function askShare() { sharing = true; shareForm.open("rewind", "The part of a channel that you can go back to is kept here while you watch, and deleted afterwards.") }
 
     // kind: switch, choice or action
@@ -45,6 +47,11 @@ FocusScope {
                 + (!backend.rewindPlace ? "" : watching && tapeStored ? "\nIn use now." : "\nApplies from the next channel change. If it can't be reached, memory is used.") },
         ...(backend.rewindPlace ? [{ key: "size", kind: "choice", name: "Rewind Limit", options: sizes.map(s => s + " GB"), at: sizeAt, note: "The oldest part is deleted when this is full. " + sizes[sizeAt] + " GB is about " + Math.round(sizes[sizeAt] / 8) + " to " + Math.round(sizes[sizeAt] / 2) + " hours of HD." }] : []),
         ...(backend.rewindPlace === 2 ? [{ key: "share", kind: "action", name: "Change Rewind Share", note: rewindShare }] : []),
+        { key: "recordings", kind: "choice", name: "Recordings Folder", options: ["This Device", "Network"], at: backend.recordingsPlace - 1,
+            note: backend.recordingsFolder + "\nHD takes about 2 to 8 GB an hour. Recording stops while there is less than 1 GB free on this device." },
+        ...(backend.recordingsPlace === 2 ? [{ key: "recshare", kind: "action", name: "Change Recordings Share", note: recordingsShare + "\nIf it can't be reached, recordings are kept on this device until it is back." }] : []),
+        { key: "margin", kind: "choice", name: "Record Longer", options: ["Exact", "1 + 3", "2 + 5", "5 + 15"], at: backend.recordingsMargin,
+            note: ["Records exactly the time in the guide. The end may be missing.", "Begins 1 minute early and ends 3 minutes late.", "Begins 2 minutes early and ends 5 minutes late.", "Begins 5 minutes early and ends 15 minutes late."][backend.recordingsMargin] },
         { key: "hide", kind: "action", name: "Hide Channels", note: "Leave out the channels you don't watch." + (backend.hiddenCount ? " " + backend.hiddenCount + " hidden now." : "") },
         { key: "refresh", kind: "action", name: backend.busy ? "Refreshing…" : "Refresh Channels and Guide", note: (backend.error || backend.guideStatus) + "\nVersion " + backend.version },
         { key: "account", kind: "action", name: backend.hasAccount ? "Change Server or Login" : "Add an IPTV Server", note: backend.hasAccount ? backend.account.user + " on " + backend.account.server : "Sign in to an Xtream Codes server." },
@@ -72,6 +79,9 @@ FocusScope {
             else backend.rewindPlace = at
         } else if (key === "size") backend.rewindSize = sizes[(sizeAt + (by ?? 1) + sizes.length) % sizes.length]
         else if (key === "share") askShare()
+        else if (key === "recordings") { if (backend.recordingsPlace === 1 && !recordingsShare) askRecordings(); else backend.recordingsPlace = 3 - backend.recordingsPlace }
+        else if (key === "recshare") askRecordings()
+        else if (key === "margin") backend.recordingsMargin = (backend.recordingsMargin + (by ?? 1) + 4) % 4
         else if (key === "hide") { hiding = true; hideList.open(currentId) }
         else if (key === "refresh") { if (!backend.busy) backend.reload() }
         else if (key === "account") editAccount()
@@ -88,7 +98,9 @@ FocusScope {
     ShareForm {
         id: shareForm
         anchors.fill: parent; visible: settings.sharing; keyboard: settings.keyboard
-        onDone: saved => { settings.sharing = false; if (saved) backend.rewindPlace = 2; list.forceActiveFocus(); list.currentIndex = settings.items.findIndex(i => i.key === "rewind") }
+        onDone: saved => { settings.sharing = false; const rewind = shareForm.which === "rewind"
+            if (saved) { if (rewind) backend.rewindPlace = 2; else backend.recordingsPlace = 2 }
+            list.forceActiveFocus(); list.currentIndex = settings.items.findIndex(i => i.key === (rewind ? "rewind" : "recordings")) }
     }
 
     ListView {
