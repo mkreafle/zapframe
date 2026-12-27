@@ -107,6 +107,22 @@ modules:
         tag: v0.42.0
         commit: b0841e8c4d156b8403dc1876c4cbd9011eb583f3
 
+  # Network shares for rewinding and recordings
+  - name: libsmb2
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - -DENABLE_LIBKRB5=OFF
+      - -DENABLE_GSSAPI=OFF
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    cleanup:
+      - /lib/cmake
+    sources:
+      - type: git
+        url: https://github.com/sahlberg/libsmb2.git
+        tag: libsmb2-6.2
+        commit: d67e213a5c4e7e4969fd81f0b95e4ca5831fbba1
+
   - name: zapper
     buildsystem: cmake-ninja
     builddir: true

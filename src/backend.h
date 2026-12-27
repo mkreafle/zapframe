@@ -35,6 +35,12 @@ class Backend : public QObject
     Q_PROPERTY(int guideRevision READ guideRevision NOTIFY guideChanged)
     Q_PROPERTY(bool keepAwake READ keepAwake WRITE setKeepAwake NOTIFY preferencesChanged)
     Q_PROPERTY(bool resumeLast READ resumeLast WRITE setResumeLast NOTIFY preferencesChanged)
+    // Where the tape for pausing and going back is kept: 0 memory, 1 this device, 2 a network share
+    Q_PROPERTY(int rewindPlace READ rewindPlace WRITE setRewindPlace NOTIFY preferencesChanged)
+    Q_PROPERTY(int rewindSize READ rewindSize WRITE setRewindSize NOTIFY preferencesChanged) // GB
+    Q_PROPERTY(QString rewindFolder READ rewindFolder CONSTANT)
+    Q_PROPERTY(QString shareProblem READ shareProblem NOTIFY shareChanged)
+    Q_PROPERTY(bool shareBusy READ shareBusy NOTIFY shareChanged)
     Q_PROPERTY(bool hardwareDecoding READ hardwareDecoding WRITE setHardwareDecoding NOTIFY preferencesChanged)
     Q_PROPERTY(QString format READ format WRITE setFormat NOTIFY preferencesChanged)
     Q_PROPERTY(int discord READ discord WRITE setDiscord NOTIFY preferencesChanged) // 0 off, 1 only that TV is on, 2 the channel too
@@ -75,6 +81,17 @@ public:
     void setKeepAwake(bool v) { set("keepAwake", v); }
     bool resumeLast() const { return m_settings.value("resumeLast", true).toBool(); }
     void setResumeLast(bool v) { set("resumeLast", v); }
+    int rewindPlace() const { return qBound(0, m_settings.value("rewind/place", 0).toInt(), 2); }
+    void setRewindPlace(int v) { set("rewind/place", v); }
+    int rewindSize() const { return qBound(1, m_settings.value("rewind/size", 10).toInt(), 1000); }
+    void setRewindSize(int v) { set("rewind/size", v); }
+    static QString rewindFolder();
+    QString shareProblem() const { return m_shareProblem; }
+    bool shareBusy() const { return m_shareBusy; }
+    // which is "rewind" or "recordings"
+    Q_INVOKABLE QVariantMap share(const QString &which) const;
+    Q_INVOKABLE void saveShare(const QString &which, const QString &address, const QString &user, const QString &password);
+    Q_INVOKABLE void clearShareProblem();
     bool hardwareDecoding() const { return m_settings.value("hardwareDecoding", true).toBool(); }
     void setHardwareDecoding(bool v) { set("hardwareDecoding", v); }
     QString format() const { return m_settings.value("format", "ts").toString(); }
@@ -120,6 +137,8 @@ public:
     Q_INVOKABLE QVariantList programmes(int id, double from, double to) const; // unix seconds
 
 signals:
+    void shareChanged();
+    void shareSaved();
     void categoriesChanged();
     void sourceChanged();
     void accountChanged();
@@ -180,6 +199,8 @@ private:
     QList<Reminder> m_reminders;
     QList<int> m_recent;
     QTimer m_clock, m_guideTimer, m_reminderTimer;
+    QString m_shareProblem;
+    bool m_shareBusy = false;
     QString m_error, m_guideStatus, m_streamProblem;
     int m_guideRevision = 0;
     int m_session = 0; // bumped on login/logout so late replies are dropped

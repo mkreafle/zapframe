@@ -1,4 +1,5 @@
 #pragma once
+#include "feed.h"
 #include <QElapsedTimer>
 #include <QQuickFramebufferObject>
 #include <QTimer>
@@ -17,6 +18,14 @@ class Player : public QQuickFramebufferObject
     Q_PROPERTY(State state READ state NOTIFY stateChanged)
     Q_PROPERTY(int attempt READ attempt NOTIFY stateChanged)
     Q_PROPERTY(bool wanted READ wanted NOTIFY stateChanged) // playing, or trying to
+    // Going back in a live channel. Times are in seconds since 1970, as the channel sent it.
+    Q_PROPERTY(bool rewindable READ rewindable NOTIFY placeChanged)
+    Q_PROPERTY(bool paused MEMBER m_paused WRITE setPaused NOTIFY placeChanged)
+    Q_PROPERTY(bool live READ live NOTIFY placeChanged)
+    Q_PROPERTY(bool stored READ stored NOTIFY placeChanged) // on the device or share, not only in memory
+    Q_PROPERTY(double position READ position NOTIFY placeChanged)
+    Q_PROPERTY(double oldest READ oldest NOTIFY placeChanged)
+    Q_PROPERTY(double newest READ newest NOTIFY placeChanged)
     Q_PROPERTY(bool away MEMBER m_away WRITE setAway NOTIFY awayChanged) // nobody watching: no stream until they are back
     Q_PROPERTY(QVariantList audioTracks READ audioTracks NOTIFY tracksChanged)
     Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY tracksChanged)
@@ -43,21 +52,39 @@ public:
     void setHardwareDecoding(bool on);
     void setAway(bool away);
     void setVolume(int percent);
+    bool rewindable() const { return m_tape && !m_direct && m_tape->end() > 0; }
+    bool live() const { return !m_paused && m_goal < 0 && m_atLive; }
+    double position() const;
+    bool stored() const { return m_tape && m_tape->onStorage(); }
+    double oldest() const { return m_tape ? m_tape->beginTime() / 1000.0 : 0; }
+    double newest() const { return m_tape ? m_tape->endTime() / 1000.0 : 0; }
+    void setPaused(bool paused);
+    // Where the tape goes besides memory. An empty address means memory only.
+    Q_INVOKABLE void setTapePlace(const QString &address, const QString &user, const QString &password, double most);
+    std::shared_ptr<Tape> tape() const { return m_direct ? nullptr : m_tape; }
 
     // alternate is the same channel in the other container; used when the first keeps failing.
     Q_INVOKABLE void play(const QUrl &url, const QUrl &alternate, const QString &userAgent = {}, const QString &referrer = {});
     Q_INVOKABLE void stop();
     Q_INVOKABLE void retry();
+    Q_INVOKABLE void jump(double seconds); // back if negative
+    Q_INVOKABLE void goLive();
     Q_INVOKABLE void selectTrack(const QString &type, int id); // "audio" or "sub"; id 0 turns it off
 
 signals:
     void stateChanged();
     void awayChanged();
+    void placeChanged();
     void tracksChanged();
     void optionsChanged();
 
 private:
     void load();
+    void openAt(qint64 offset, bool live); // on the tape
+    bool command(const QByteArray &address, const QByteArray &options = {});
+    void feedLost();
+    void startFeed();
+    qint64 place() const; // of the picture, in ms like the tape
     void halt(); // drop the stream but remember the channel
     void streamLost();
     void setState(State state);
@@ -75,6 +102,19 @@ private:
     QElapsedTimer m_lastProgress, m_playingSince;
     double m_position = -1;
     qint64 m_lastTick = 0; // wall clock, to notice that the system slept
+    // The feed writes the tape and mpv reads it. m_direct: this channel can't be taped, so mpv opens it itself.
+    struct Shared { QMutex lock; std::shared_ptr<Tape> tape; };
+    std::shared_ptr<Shared> m_shared = std::make_shared<Shared>();
+    std::shared_ptr<Tape> m_tape;
+    Feed m_feed;
+    QTimer m_feedRetry, m_jumpTimer;
+    int m_feedMisses = 0;
+    QByteArray m_userAgent, m_referrer;
+    bool m_direct = true, m_paused = false, m_atLive = true;
+    qint64 m_opened = 0, m_base = 0, m_goal = -1; // offset and time where mpv began, and where a jump is going
+    double m_played = 0;
+    QString m_placeAddress, m_placeUser, m_placePassword;
+    qint64 m_placeMost = 0;
     QVariantList m_audio, m_subs;
     QString m_info;
     int m_pictureMode = 0;

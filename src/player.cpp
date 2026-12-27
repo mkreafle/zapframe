@@ -1,5 +1,6 @@
 #include "player.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QGuiApplication>
 #include <QOpenGLContext>
@@ -11,6 +12,8 @@
 #include <utility>
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
+#include <mpv/stream_cb.h>
+#include <QFile>
 
 namespace {
 // The Steam Frame's video decoder. The sandbox hides it unless the user has allowed access to devices.
@@ -127,6 +130,23 @@ QVariant mpvProperty(mpv_handle *mpv, const char *name)
     return v;
 }
 
+constexpr qint64 kLiveMs = 8000; // closer to the newest part than this counts as live
+
+// Half a gigabyte, or less on a small machine: about 10 to 25 minutes of HD.
+qint64 tapeMemory()
+{
+    const qint64 all = qint64(sysconf(_SC_PHYS_PAGES)) * sysconf(_SC_PAGESIZE);
+    return qBound(qint64(64) << 20, all / 16, qint64(512) << 20);
+}
+
+// What mpv sees of the tape: from one place to the next interruption, or on and on.
+struct Reader {
+    std::shared_ptr<Tape> tape;
+    qint64 start, at;
+    QByteArray head; // programme tables, so that the picture comes at once
+    std::atomic_bool stop = false;
+};
+
 enum Observed : uint64_t { TimePos = 1, CachePaused, Tracks };
 }
 
@@ -164,6 +184,45 @@ Player::Player(QQuickItem *parent)
         QMetaObject::invokeMethod(static_cast<Player *>(self), &Player::drainEvents, Qt::QueuedConnection);
     }, this);
 
+    mpv_stream_cb_add_ro(h, "zapper", m_shared.get(), [](void *shared, char *uri, mpv_stream_cb_info *info) -> int {
+        auto *s = static_cast<Shared *>(shared);
+        QMutexLocker l(&s->lock);
+        if (!s->tape)
+            return MPV_ERROR_LOADING_FAILED;
+        const qint64 at = QByteArray(uri).mid(9).toLongLong();
+        auto *r = new Reader{s->tape, at, at, s->tape->tables(at)};
+        info->cookie = r;
+        info->read_fn = [](void *c, char *to, uint64_t most) -> int64_t {
+            auto *r = static_cast<Reader *>(c);
+            if (!r->head.isEmpty()) {
+                const qint64 n = qMin<qint64>(most, r->head.size());
+                memcpy(to, r->head.constData(), n);
+                r->head.remove(0, n);
+                return n;
+            }
+            const qint64 n = r->tape->read(r->at, to, most, r->start, r->stop);
+            if (n > 0)
+                r->at += n;
+            return n;
+        };
+        info->cancel_fn = [](void *c) { auto *r = static_cast<Reader *>(c); r->stop = true; r->tape->wake(); };
+        info->close_fn = [](void *c) { delete static_cast<Reader *>(c); };
+        return 0;
+    });
+    connect(&m_feed, &Feed::lost, this, &Player::feedLost);
+    connect(&m_feed, &Feed::unsuitable, this, [this] {
+        m_direct = true;
+        load();
+    });
+    m_feedRetry.setSingleShot(true);
+    m_feedRetry.callOnTimeout(this, &Player::startFeed);
+    m_jumpTimer.setSingleShot(true);
+    m_jumpTimer.setInterval(250);
+    m_jumpTimer.callOnTimeout(this, [this] {
+        if (m_goal >= 0 && m_tape)
+            openAt(m_tape->startAt(m_goal), false);
+    });
+
     m_retryTimer.setSingleShot(true);
     m_retryTimer.callOnTimeout(this, &Player::load);
     m_watchdog.callOnTimeout(this, &Player::watchdog);
@@ -173,6 +232,9 @@ Player::Player(QQuickItem *parent)
 Player::~Player()
 {
     mpv_set_wakeup_callback(m_mpv.get(), nullptr, nullptr);
+    m_feed.stop();
+    if (m_tape)
+        m_tape->close(); // lets go of a waiting reader
 }
 
 QQuickFramebufferObject::Renderer *Player::createRenderer() const
@@ -195,7 +257,16 @@ void Player::play(const QUrl &url, const QUrl &alternate, const QString &userAge
     mpv_set_property_string(m_mpv.get(), "referrer", referrer.toUtf8().constData());
     m_url = url;
     m_alternate = alternate;
+    m_userAgent = userAgent.isEmpty() ? "Zapper/" APP_VERSION : userAgent.toUtf8();
+    m_referrer = referrer.toUtf8();
     m_attempt = 0;
+    m_direct = !Feed::handles(url);
+    m_feed.stop();
+    if (m_tape)
+        m_tape->close();
+    m_tape.reset();
+    if (m_paused)
+        setPaused(false);
     load();
 }
 
@@ -214,25 +285,145 @@ void Player::load()
         m_resume = true;
         return;
     }
-    m_position = -1;
     m_playingSince.invalidate();
-    m_lastProgress.start();
     m_lastTick = 0;
     m_watchdog.start();
     setState(m_attempt ? Reconnecting : Loading);
-
+    if (!m_direct) {
+        startFeed();
+        return openAt(m_tape->end(), true);
+    }
+    m_feed.stop();
+    m_atLive = true;
+    m_goal = -1;
+    emit placeChanged();
     // After two plain retries, every other attempt tries the other container format.
     const bool other = m_attempt >= 3 && m_attempt % 2 && !m_alternate.isEmpty();
-    const QByteArray url = (other ? m_alternate : m_url).toEncoded();
-    const char *command[] = {"loadfile", url.constData(), "replace", nullptr};
-    mpv_node result{};
-    m_entry = -1;
-    if (mpv_command_ret(m_mpv.get(), command, &result) >= 0) {
-        m_entry = toVariant(result).toMap().value("playlist_entry_id", -1).toLongLong();
-        mpv_free_node_contents(&result);
-    } else {
+    if (!command((other ? m_alternate : m_url).toEncoded()))
         streamLost();
+}
+
+bool Player::command(const QByteArray &address, const QByteArray &options)
+{
+    m_position = -1;
+    m_lastProgress.start();
+    m_entry = -1;
+    const char *command[] = {"loadfile", address.constData(), "replace", "-1", options.isEmpty() ? nullptr : options.constData(), nullptr};
+    mpv_node result{};
+    if (mpv_command_ret(m_mpv.get(), command, &result) < 0)
+        return false;
+    m_entry = toVariant(result).toMap().value("playlist_entry_id", -1).toLongLong();
+    mpv_free_node_contents(&result);
+    return true;
+}
+
+// Fetches the channel again, after what is already on the tape.
+void Player::startFeed()
+{
+    m_feedRetry.stop();
+    if (m_url.isEmpty() || m_direct)
+        return;
+    if (!m_tape) {
+        std::function<std::shared_ptr<Storage>()> open;
+        QString folder;
+        if (!m_placeAddress.isEmpty()) {
+            open = [a = m_placeAddress, u = m_placeUser, p = m_placePassword] { return Storage::open(a, u, p); };
+            // Several devices may share a place, and each cleans up only after itself.
+            QFile id("/etc/machine-id");
+            folder = QStringLiteral(".zapper-live-") + (id.open(QIODevice::ReadOnly) ? QString::fromLatin1(QCryptographicHash::hash(id.readAll(), QCryptographicHash::Sha256).toHex().left(8)) : QStringLiteral("0"));
+        }
+        m_tape = std::make_shared<Tape>(tapeMemory(), open, folder, m_placeMost);
+        QMutexLocker l(&m_shared->lock);
+        m_shared->tape = m_tape;
     }
+    m_tape->cut();
+    const int misses = qMax(m_attempt, m_feedMisses);
+    const bool other = misses >= 3 && misses % 2 && !m_alternate.isEmpty();
+    m_feed.start(m_tape, other ? m_alternate : m_url, m_userAgent, m_referrer);
+}
+
+// Somebody who is watching an earlier part, or has paused, needn't notice.
+void Player::feedLost()
+{
+    if (m_url.isEmpty() || m_direct)
+        return;
+    if (m_atLive && !m_paused)
+        return streamLost();
+    m_feedRetry.start(qMin(1000 << qMin(m_feedMisses++, 5), 30000));
+}
+
+void Player::openAt(qint64 offset, bool live)
+{
+    m_jumpTimer.stop();
+    m_opened = offset;
+    m_base = m_tape->timeAt(offset);
+    m_played = 0;
+    m_goal = -1;
+    m_atLive = live;
+    if (!command("zapper://" + QByteArray::number(offset), "demuxer-lavf-format=mpegts"))
+        streamLost();
+    emit placeChanged();
+}
+
+qint64 Player::place() const
+{
+    if (m_goal >= 0)
+        return m_goal;
+    if (!m_tape)
+        return 0;
+    // At the start nothing had arrived yet.
+    const qint64 base = m_base && m_tape->timeAt(m_opened) <= m_base ? m_base : m_tape->timeAt(m_opened);
+    return qBound(m_tape->beginTime(), base + qint64(m_played * 1000), m_tape->endTime());
+}
+
+double Player::position() const { return place() / 1000.0; }
+
+void Player::setPaused(bool paused)
+{
+    if (paused == m_paused || (paused && (!rewindable() || !wanted())))
+        return;
+    const qint64 was = place();
+    m_paused = paused;
+    int flag = paused;
+    mpv_set_property(m_mpv.get(), "pause", MPV_FORMAT_FLAG, &flag);
+    m_lastProgress.start();
+    if (paused)
+        m_atLive = false;
+    else if (m_tape && was <= m_tape->beginTime() && m_tape->begin() > m_opened) // paused for longer than the tape
+        openAt(m_tape->startAt(m_tape->beginTime() + 1000), false);
+    emit placeChanged();
+}
+
+void Player::jump(double seconds)
+{
+    if (!rewindable() || !wanted())
+        return;
+    const qint64 to = place() + qint64(seconds * 1000);
+    if (seconds > 0 && to > m_tape->endTime() - kLiveMs)
+        return goLive();
+    m_goal = qMax(m_tape->beginTime(), to);
+    m_atLive = false;
+    m_jumpTimer.start(); // several in a row become one
+    emit placeChanged();
+}
+
+void Player::goLive()
+{
+    if (!rewindable() || !wanted() || live())
+        return;
+    if (m_paused)
+        setPaused(false);
+    if (m_feedRetry.isActive())
+        return retry();
+    openAt(qMax(m_tape->startAt(m_tape->endTime() - 1500), m_tape->begin()), true);
+}
+
+void Player::setTapePlace(const QString &address, const QString &user, const QString &password, double most)
+{
+    m_placeAddress = address;
+    m_placeUser = user;
+    m_placePassword = password;
+    m_placeMost = qint64(most); // from the next channel on
 }
 
 void Player::setAway(bool away)
@@ -260,6 +451,20 @@ void Player::halt()
 {
     m_retryTimer.stop();
     m_watchdog.stop();
+    m_feedRetry.stop();
+    m_jumpTimer.stop();
+    m_feed.stop();
+    if (m_tape)
+        m_tape->close();
+    m_tape.reset();
+    {
+        QMutexLocker l(&m_shared->lock);
+        m_shared->tape.reset();
+    }
+    m_goal = -1;
+    if (m_paused)
+        setPaused(false);
+    emit placeChanged();
     m_entry = -1;
     const char *command[] = {"stop", nullptr};
     mpv_command_async(m_mpv.get(), 0, command);
@@ -272,6 +477,7 @@ void Player::streamLost()
         return;
     m_entry = -1;
     m_watchdog.stop();
+    m_feed.stop();
     if (++m_attempt > kMaxAttempts) {
         const char *command[] = {"stop", nullptr};
         mpv_command_async(m_mpv.get(), 0, command);
@@ -291,6 +497,12 @@ void Player::watchdog()
     m_lastTick = now;
     if (slept)
         return retry();
+    if (m_tape)
+        emit placeChanged(); // the newest part moves on
+    if (m_paused)
+        return m_lastProgress.start(), void();
+    if (m_playingSince.isValid() && m_state == Playing && m_playingSince.elapsed() > kStableMs)
+        m_feedMisses = 0;
     if (m_playingSince.isValid() && m_state == Playing && m_playingSince.elapsed() > kStableMs)
         m_attempt = 0;
     const bool starting = m_attempt == 0 && !m_playingSince.isValid();
@@ -314,8 +526,16 @@ void Player::drainEvents()
             auto *end = static_cast<mpv_event_end_file *>(e->data);
             // A live channel has no natural end, so EOF is a drop just like an error.
             if (end->playlist_entry_id == m_entry
-                && (end->reason == MPV_END_FILE_REASON_EOF || end->reason == MPV_END_FILE_REASON_ERROR))
-                streamLost();
+                && (end->reason == MPV_END_FILE_REASON_EOF || end->reason == MPV_END_FILE_REASON_ERROR)) {
+                // On the tape it is where the stream was interrupted, and it goes on after that.
+                const qint64 next = m_tape && !m_direct ? m_tape->cutAfter(m_opened) : -1;
+                if (next >= 0 && !m_retryTimer.isActive())
+                    openAt(next, m_atLive);
+                else if (m_tape && !m_direct && !m_atLive && m_tape->begin() > m_opened)
+                    openAt(m_tape->startAt(m_tape->beginTime() + 1000), false); // the tape ran out under it
+                else
+                    streamLost();
+            }
             break;
         }
         case MPV_EVENT_PROPERTY_CHANGE: {
@@ -323,6 +543,8 @@ void Player::drainEvents()
             if (e->reply_userdata == TimePos && p->format == MPV_FORMAT_DOUBLE) {
                 const double t = *static_cast<double *>(p->data);
                 const bool moved = m_position >= 0 && t != m_position;
+                if (moved && t > m_position && t - m_position < 3)
+                    m_played += t - m_position;
                 m_position = t;
                 if (moved && m_entry >= 0) {
                     m_lastProgress.restart();

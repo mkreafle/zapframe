@@ -37,6 +37,7 @@ Window {
         if (!id) return
         slept = false
         currentId = id
+        watch.steering = false
         watch.flash()
         backend.clearProblem()
         zapTimer.interval = delay
@@ -68,7 +69,8 @@ Window {
     // Ctrl+Q quits from anywhere; F11 toggles full screen
     Shortcut { sequences: ["Ctrl+Q"]; onActivated: Qt.quit() }
     Shortcut { sequences: ["F11"]; onActivated: root.toggleFull() }
-    component VolumeKey: Shortcut { enabled: desktop.active && root.page !== "login" && !keyboard.visible }
+    component VolumeKey: Shortcut { enabled: desktop.active && !root.typing }
+    readonly property bool typing: page === "login" || keyboard.visible || (page === "settings" && settings.sharing)
     VolumeKey { sequences: ["+", "="]; onActivated: root.louder(5) }
     VolumeKey { sequences: ["-"]; onActivated: root.louder(-5) }
     VolumeKey { sequences: ["M"]; autoRepeat: false; onActivated: { backend.muted = !backend.muted; volumeNote.show() } }
@@ -76,7 +78,7 @@ Window {
     Timer { id: zapTimer; onTriggered: { player.play(backend.streamUrl(root.currentId, false), backend.streamUrl(root.currentId, true), backend.userAgent(root.currentId), backend.referrer(root.currentId)); backend.markWatched(root.currentId) } }
     // Burn-in protection. Without a moving picture the screen saver takes over; with one, a menu that
     // was left open gives way to it.
-    readonly property bool moving: player.state === Player.Playing
+    readonly property bool moving: player.state === Player.Playing && !player.paused
     readonly property bool overlaid: page !== "watch" || watch.options
     property bool resting: false
     onMovingChanged: if (moving) resting = false
@@ -148,10 +150,12 @@ Window {
     }
     Binding { target: discord; property: "activity"; value: root.shared }
     Binding { target: discord; property: "enabled"; value: backend.discord > 0 }
-    Binding { target: keepAwake; property: "active"; value: backend.keepAwake && player.wanted && headset.worn }
+    Binding { target: keepAwake; property: "active"; value: backend.keepAwake && player.wanted && headset.worn && !pausedLong.done }
+    Timer { id: pausedLong; property bool done: false; interval: 3600000; running: player.paused; onRunningChanged: done = false; onTriggered: done = true }
 
     Connections {
         target: backend
+        function onPreferencesChanged() { player.placeTape() }
         function onReminderDue(r) {
             if (r.source === backend.source && r.id === root.currentId && player.wanted) return // already there
             prompt.ask({ kind: "reminder", title: (r.start > Date.now() / 1000 ? "Starting now" : "Started at " + Theme.clock(r.start)) + " on " + r.num + "  " + r.name,
@@ -180,6 +184,11 @@ Window {
         anchors.fill: parent
         hardwareDecoding: backend.hardwareDecoding
         away: !headset.worn
+        function placeTape() {
+            const place = backend.rewindPlace, s = backend.share("rewind")
+            setTapePlace(place === 1 ? backend.rewindFolder : place === 2 ? s.address : "", s.user, s.password, backend.rewindSize * 1e9)
+        }
+        Component.onCompleted: placeTape()
         volume: !desktop.active ? 100 : backend.muted ? 0 : backend.volume
         onStateChanged: if (state === Player.Failed || (state === Player.Reconnecting && attempt > 1)) backend.explainFailure(root.currentId)
     }
@@ -274,7 +283,7 @@ Window {
                             id: settings
                             anchors.fill: parent
                             visible: root.page === "settings"
-                            currentId: root.currentId; streamInfo: player.streamInfo; fullScreen: root.isFull
+                            currentId: root.currentId; streamInfo: player.streamInfo; tapeStored: player.stored; watching: player.rewindable; fullScreen: root.isFull
                             onToggleFullScreen: root.toggleFull()
                             onMonitorChosen: if (root.isFull) root.setFull(true)
                             onLeaveLeft: rail.forceActiveFocus()
@@ -297,6 +306,7 @@ Window {
                                : root.page === "browse" && browse.finding ? (browse.hit ? [["A", "Enter", !browse.hitLater ? "Watch" : browse.hitReminded ? "Remove reminder" : "Remind me", [Qt.Key_Return]]] : []).concat([[gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], ["☰", "S", "Settings", [Qt.Key_S]]]).concat(tv)
                                : root.page === "browse" ? [["A", "Enter", "Watch", [Qt.Key_Return]], ["X", "F", "Favourite", [Qt.Key_F]], ["Y", "G", "Guide", [Qt.Key_G]], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "Group", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], ["☰", "S", "Settings", [Qt.Key_S]]].concat(tv)
                                : root.page === "guide" ? [["A", "Enter", !guide.later ? "Watch channel" : guide.reminded ? "Remove reminder" : "Remind me", [Qt.Key_Return]], [gamepad.oneHanded ? "R1" : "L1 R1", "[ ]", "2 hours", [Qt.Key_BracketLeft, Qt.Key_BracketRight]], [gamepad.oneHanded ? "R2" : "L2", "Home", "Now", [Qt.Key_Home]], ["X", "F", "Favourite", [Qt.Key_F]]].concat(tv)
+                               : root.page === "settings" && settings.sharing ? [["A", "Enter", gamepad.inUse ? "Type or save" : "Next", [Qt.Key_Return]], ["B", "Esc", "Cancel", [Qt.Key_Escape]]]
                                : root.page === "settings" && settings.hiding ? [["A", "Enter", "Hide or show", [Qt.Key_Return]], ["X", "F", "Show all", [Qt.Key_F]], ["B", "Esc", "Done", [Qt.Key_Escape]]]
                                : root.page === "settings" ? [["A", "Enter", "Change", [Qt.Key_Return]]].concat(tv)
                                : [["A", "Enter", gamepad.inUse ? "Edit" : "Next", [gamepad.inUse ? Qt.Key_Select : Qt.Key_Return]], ["☰", "Menu", "Connect", [Qt.Key_Menu]]].concat(backend.hasSource ? [["B", "Esc", "Cancel", [Qt.Key_Escape]]] : [])
@@ -332,7 +342,7 @@ Window {
         Prompt {
             id: prompt
             anchors.fill: parent
-            ready: root.page !== "login" && !keyboard.visible
+            ready: !root.typing
             onShown: { root.resting = false; if (idle.running) idle.restart() }
         }
         Saver {

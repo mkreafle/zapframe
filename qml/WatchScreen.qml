@@ -20,9 +20,19 @@ FocusScope {
     property string sleepText: "Off"
     property bool slept: false // the timer stopped playback
     property bool fullScreen
+    // Pressing A opens the bar with the controls for pausing and going back.
+    property bool steering: false
+    readonly property bool onTape: player.rewindable && (steering || !player.live)
+    function steer() { flash(); steering = player.rewindable }
+    function togglePause() { player.paused = !player.paused; steer() }
+    function jump(by) { player.jump(by); steer() }
+    function duration(secs) {
+        const s = Math.max(0, Math.round(secs)), two = n => String(n).padStart(2, "0")
+        return s < 3600 ? Math.floor(s / 60) + ":" + two(s % 60) : Math.floor(s / 3600) + ":" + two(Math.floor(s / 60) % 60) + ":" + two(s % 60)
+    }
 
     readonly property bool settled: player.state === Player.Playing
-    readonly property bool showBanner: banner || !settled
+    readonly property bool showBanner: banner || !settled || player.paused
 
     function flash() { banner = true; hide.restart() }
     function selectedLabel(tracks) { const t = tracks.find(t => t.selected); return t ? t.label : "Off" }
@@ -45,7 +55,7 @@ FocusScope {
         else sleepChanged(by)
     }
 
-    Timer { id: hide; interval: 5000; onTriggered: if (barMouse.hovered) restart(); else watch.banner = false }
+    Timer { id: hide; interval: 5000; onTriggered: if (barMouse.hovered || watch.player.paused) restart(); else { watch.banner = false; watch.steering = false } }
     onSettledChanged: if (settled && visible) flash()
 
     Keys.onPressed: e => {
@@ -59,8 +69,17 @@ FocusScope {
             else if (Theme.isBack(e) || e.key === Qt.Key_Menu || e.key === Qt.Key_O) options = false
             return
         }
+        if ((e.key === Qt.Key_Space || e.key === Qt.Key_MediaTogglePlayPause || e.key === Qt.Key_MediaPause || e.key === Qt.Key_MediaPlay) && player.rewindable) { if (!e.isAutoRepeat) togglePause(); return }
+        if (e.key === Qt.Key_Comma || e.key === Qt.Key_Period) return jump(e.key === Qt.Key_Comma ? -30 : 30)
+        if (steering && player.rewindable) {
+            if (ok) return togglePause()
+            if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) return jump(e.key === Qt.Key_Left ? -30 : 30)
+            if (e.key === Qt.Key_Home && !player.live) { player.goLive(); return flash() }
+            if (Theme.isBack(e)) { if (player.paused) player.paused = false; steering = false; banner = false; return }
+        }
         if (ok && slept) again()
         else if (ok && player.state === Player.Failed) player.retry()
+        else if (ok && player.rewindable) steer()
         else if (ok || (e.key === Qt.Key_I && !e.isAutoRepeat)) { if (banner) banner = false; else flash() }
         else if (e.key === Qt.Key_Up || e.key === Qt.Key_PageUp || e.key === Qt.Key_BracketRight) zap(1)
         else if (e.key === Qt.Key_Down || e.key === Qt.Key_PageDown || e.key === Qt.Key_BracketLeft) zap(-1)
@@ -153,14 +172,31 @@ FocusScope {
                 width: parent.width
                 text: watch.info.now?.title ?? (watch.info.upcoming?.length ? "Between programmes" : "No guide information"); color: Theme.text; font { pixelSize: 28; weight: Font.Medium }
             }
+            Item { // the tape, from its oldest to its newest part
+                visible: watch.onTape; width: parent.width; height: 14
+                readonly property real part: Math.max(0, Math.min(1, (watch.player.position - watch.player.oldest) / Math.max(1, watch.player.newest - watch.player.oldest)))
+                Rectangle { width: parent.width; height: 6; radius: 3; anchors.verticalCenter: parent.verticalCenter; color: Theme.outline }
+                Rectangle { width: parent.width * parent.part; height: 6; radius: 3; anchors.verticalCenter: parent.verticalCenter; color: Theme.primary }
+                Rectangle { x: (parent.width - width) * parent.part; width: 14; height: 14; radius: 7; color: Theme.primary }
+                MouseArea {
+                    anchors { fill: parent; margins: -8 }
+                    enabled: desktop.active; cursorShape: Qt.PointingHandCursor
+                    onClicked: e => { watch.jump(watch.player.oldest + (e.x - 8) / parent.width * (watch.player.newest - watch.player.oldest) - watch.player.position) }
+                }
+            }
             Rectangle {
-                visible: !!watch.info.now; width: parent.width; height: 4; radius: 2; color: Theme.outlineVariant
+                visible: !!watch.info.now && !watch.onTape; width: parent.width; height: 4; radius: 2; color: Theme.outlineVariant
                 Rectangle {
                     width: { watch.tick; return parent.width * Theme.progress(watch.info.now?.start ?? 0, watch.info.now?.stop ?? 0) }
                     height: 4; radius: 2; color: Theme.primary
                 }
             }
-            Label { text: Theme.span(watch.info.now); color: Theme.dim; font.pixelSize: 17 }
+            Label { visible: !watch.onTape; text: Theme.span(watch.info.now); color: Theme.dim; font.pixelSize: 17 }
+            Label {
+                visible: watch.onTape; width: parent.width; font.pixelSize: 17; color: watch.player.live ? Theme.dim : Theme.primary
+                text: (watch.player.paused ? "Paused" : watch.player.live ? "Live" : watch.duration(watch.player.newest - watch.player.position) + " behind live")
+                    + "   ·   " + Theme.clock(watch.player.position) + "   ·   you can go back " + watch.duration(watch.player.position - watch.player.oldest)
+            }
         }
         Column {
             id: nextCol
@@ -172,12 +208,15 @@ FocusScope {
         }
         Hints {
             anchors { left: parent.left; leftMargin: 28; bottom: parent.bottom; bottomMargin: 18 }
-            entries: [["▲▼", "↑↓", "Channel", [Qt.Key_Up, Qt.Key_Down]], ["◀", "←", "List", [Qt.Key_Left]], ["Y", "G", "Guide", [Qt.Key_G]], [gamepad.oneHanded ? "R2" : "L2", "Home", "Last channel", [Qt.Key_Home]], ["X", "F", "Favourite", [Qt.Key_F]], ["☰", "O", "Options", [Qt.Key_O]]]
+            entries: watch.onTape && watch.steering ? [["A", "Enter", watch.player.paused ? "Play" : "Pause", [Qt.Key_Return]], ["◀▶", "←→", "30 seconds", [Qt.Key_Left, Qt.Key_Right]]]
+                    .concat(watch.player.live ? [] : [[gamepad.oneHanded ? "R2" : "L2", "Home", "Live", [Qt.Key_Home]]]).concat([["▲▼", "↑↓", "Channel", [Qt.Key_Up, Qt.Key_Down]], ["B", "Esc", watch.player.paused ? "Play and close" : "Close", [Qt.Key_Escape]]])
+                : (watch.player.rewindable ? [["A", "Enter", "Pause, rewind", [Qt.Key_Return]]] : []).concat([["▲▼", "↑↓", "Channel", [Qt.Key_Up, Qt.Key_Down]], ["◀", "←", "List", [Qt.Key_Left]], ["Y", "G", "Guide", [Qt.Key_G]], [gamepad.oneHanded ? "R2" : "L2", "Home", "Last channel", [Qt.Key_Home]], ["X", "F", "Favourite", [Qt.Key_F]], ["☰", "O", "Options", [Qt.Key_O]]])
         }
         Row {
             visible: desktop.active
             anchors { right: parent.right; rightMargin: 24; bottom: parent.bottom; bottomMargin: 10 }
             spacing: 14
+            IconButton { visible: watch.player.rewindable; icon: watch.player.paused ? "play_arrow_fill1" : "pause"; onClicked: watch.togglePause() }
             VolumeControl { }
             IconButton { icon: watch.fullScreen ? "fullscreen_exit" : "fullscreen"; onClicked: watch.toggleFullScreen() }
         }

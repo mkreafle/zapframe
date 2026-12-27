@@ -18,7 +18,11 @@
 #include <QQmlNetworkAccessManagerFactory>
 #include <QQuickWindow>
 #include <QStandardPaths>
+#include <QSocketNotifier>
 #include <clocale>
+#include <csignal>
+#include <sys/socket.h>
+#include <unistd.h>
 
 // Channel logos come from the network; keep them on disk between runs.
 class LogoCacheFactory : public QQmlNetworkAccessManagerFactory
@@ -34,6 +38,21 @@ class LogoCacheFactory : public QQmlNetworkAccessManagerFactory
     }
 };
 
+// Being told to close, as Steam does, must still tidy up: the rewind files, the tuner, the wake lock.
+static int s_signal[2];
+static void quitOnSignals(QCoreApplication *app)
+{
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, s_signal))
+        return;
+    auto *n = new QSocketNotifier(s_signal[1], QSocketNotifier::Read, app);
+    QObject::connect(n, &QSocketNotifier::activated, app, [n] { n->setEnabled(false); QCoreApplication::quit(); });
+    struct sigaction a{};
+    a.sa_handler = [](int) { [[maybe_unused]] const auto r = write(s_signal[0], "x", 1); };
+    a.sa_flags = SA_RESTART | SA_RESETHAND; // a second one ends it at once
+    for (const int s : {SIGTERM, SIGINT, SIGHUP})
+        sigaction(s, &a, nullptr);
+}
+
 int main(int argc, char *argv[])
 {
     // libmpv renders with OpenGL, and VA-API frame sharing needs EGL rather than GLX.
@@ -42,6 +61,7 @@ int main(int argc, char *argv[])
         qputenv("QT_XCB_GL_INTEGRATION", "xcb_egl");
 
     QGuiApplication app(argc, argv);
+    quitOnSignals(&app);
     std::setlocale(LC_NUMERIC, "C"); // required by libmpv
     app.setApplicationName("zapper");
     app.setOrganizationName("zapper");

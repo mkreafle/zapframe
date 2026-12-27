@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "storage.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -58,6 +59,59 @@ QVariantList Backend::sources() const
         if (has(QString::fromLatin1(id)))
             out << QVariantMap{{"id", id}, {"name", name}};
     return out;
+}
+
+QString Backend::rewindFolder() { return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/rewind"; }
+
+QVariantMap Backend::share(const QString &which) const
+{
+    return {{"address", m_settings.value(which + "/share").toString()}, {"user", m_settings.value(which + "/user").toString()},
+            {"password", m_settings.value(which + "/password").toString()}};
+}
+
+void Backend::clearShareProblem()
+{
+    m_shareProblem.clear();
+    emit shareChanged();
+}
+
+void Backend::saveShare(const QString &which, const QString &typed, const QString &user, const QString &password)
+{
+    if (m_shareBusy)
+        return;
+    const QString address = Storage::networkAddress(typed);
+    if (address.isEmpty()) {
+        m_shareProblem = QStringLiteral("Enter the share's address, such as smb://server/share");
+        emit shareChanged();
+        return;
+    }
+    m_shareBusy = true;
+    m_shareProblem.clear();
+    emit shareChanged();
+    QtConcurrent::run([address, user, password] {
+        QString problem;
+        const auto s = Storage::open(address, user.trimmed(), password, &problem);
+        if (s) {
+            const QString probe = QStringLiteral(".zapper-test-%1").arg(QDateTime::currentMSecsSinceEpoch());
+            if (!s->writeAll(probe, "test"))
+                problem = QStringLiteral("Zapper isn't allowed to write there, or it is full.");
+            s->remove(probe);
+        }
+        return problem;
+    }).then(this, [=, this](const QString &problem) {
+        m_shareBusy = false;
+        m_shareProblem = problem;
+        if (problem.isEmpty()) {
+            m_settings.setValue(which + "/share", address);
+            m_settings.setValue(which + "/user", user.trimmed());
+            m_settings.setValue(which + "/password", password);
+            saveSettings();
+            emit preferencesChanged();
+        }
+        emit shareChanged();
+        if (problem.isEmpty())
+            emit shareSaved();
+    });
 }
 
 void Backend::leaveSource()

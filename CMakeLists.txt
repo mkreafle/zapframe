@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(zapper VERSION 1.6.0 LANGUAGES CXX)
+project(zapper VERSION 1.7.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,13 +19,14 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
 pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
 pkg_check_modules(XTST REQUIRED IMPORTED_TARGET x11 xtst)
+pkg_check_modules(SMB2 REQUIRED IMPORTED_TARGET libsmb2)
 pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
 qt_standard_project_setup(REQUIRES 6.6)
 
 qt_add_library(zappercore STATIC
     src/epg.cpp src/epg.h src/channelmodel.cpp src/channelmodel.h src/reminders.cpp src/reminders.h src/xtream.cpp src/xtream.h src/hdhr.cpp src/hdhr.h src/m3u.cpp src/m3u.h
-    src/discord.cpp src/discord.h)
-target_link_libraries(zappercore PUBLIC Qt6::Core Qt6::Network PRIVATE PkgConfig::ZLIB)
+    src/discord.cpp src/discord.h src/storage.cpp src/storage.h src/tape.cpp src/tape.h src/feed.cpp src/feed.h)
+target_link_libraries(zappercore PUBLIC Qt6::Core Qt6::Network PRIVATE PkgConfig::SMB2 PkgConfig::ZLIB)
 target_include_directories(zappercore PUBLIC src)
 
 qt_add_executable(zapper
@@ -44,7 +45,7 @@ qt_add_qml_module(zapper URI Zapper VERSION 1.0 QML_FILES
     qml/PushButton.qml qml/Hints.qml qml/Logo.qml qml/Icon.qml qml/Label.qml
     qml/Rail.qml qml/Saver.qml qml/Chip.qml
     qml/Hover.qml qml/IconButton.qml qml/ScrollHandle.qml qml/VolumeControl.qml
-    qml/Prompt.qml qml/HideList.qml
+    qml/Prompt.qml qml/HideList.qml qml/ShareForm.qml
     RESOURCES assets/GoogleSansFlex.ttf)
 target_link_libraries(zapper PRIVATE zappercore Qt6::Gui Qt6::Qml Qt6::Quick Qt6::OpenGL
     Qt6::DBus Qt6::Concurrent PkgConfig::MPV PkgConfig::SDL3 PkgConfig::XTST)
@@ -53,6 +54,9 @@ enable_testing()
 qt_add_executable(test_core tests/test_core.cpp)
 target_link_libraries(test_core PRIVATE zappercore Qt6::Test)
 add_test(NAME core COMMAND test_core)
+qt_add_executable(test_tape tests/test_tape.cpp)
+target_link_libraries(test_tape PRIVATE zappercore Qt6::Test)
+add_test(NAME tape COMMAND test_tape)
 
 install(TARGETS zapper)
 install(FILES data/${APP_ID}.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

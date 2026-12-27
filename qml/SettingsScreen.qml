@@ -11,6 +11,13 @@ FocusScope {
     signal monitorChosen
     property bool fullScreen
     property Item keyboard
+    property bool tapeStored
+    property bool watching
+    property bool sharing: false
+    readonly property var sizes: [5, 10, 20, 50, 100]
+    readonly property int sizeAt: Math.max(0, sizes.indexOf(backend.rewindSize))
+    readonly property string rewindShare: { backend.rewindPlace; return backend.share("rewind").address }
+    function askShare() { sharing = true; shareForm.open("rewind", "The part of a channel that you can go back to is kept here while you watch, and deleted afterwards.") }
 
     // kind: switch, choice or action
     readonly property bool tuner: backend.source === "hdhr"
@@ -31,6 +38,13 @@ FocusScope {
         { key: "discord", kind: "choice", name: "Show on Discord", options: ["Off", "Zapper Only", "Channel"], at: backend.discord,
             note: ["Lets your Discord friends see that you are watching TV.", "Friends see that you are watching, but not what.", "Friends see the channel, the programme and what it is about."][backend.discord]
                 + (backend.discord ? discord.connected ? "\nConnected to Discord." : "\nDiscord isn't running on this device, or can't be reached." : "") },
+        { key: "rewind", kind: "choice", name: "Rewind Space", options: ["Memory", "This Device", "Network"], at: backend.rewindPlace,
+            note: ["Pause and go back about 10 to 25 minutes in HD. Nothing is written to a drive.",
+                   "Uses this device's drive for longer rewinding, about 2 to 8 GB for an hour of HD. Deleted when you change channel.",
+                   "Uses " + (rewindShare || "a network share") + ". Deleted when you change channel."][backend.rewindPlace]
+                + (!backend.rewindPlace ? "" : watching && tapeStored ? "\nIn use now." : "\nApplies from the next channel change. If it can't be reached, memory is used.") },
+        ...(backend.rewindPlace ? [{ key: "size", kind: "choice", name: "Rewind Limit", options: sizes.map(s => s + " GB"), at: sizeAt, note: "The oldest part is deleted when this is full. " + sizes[sizeAt] + " GB is about " + Math.round(sizes[sizeAt] / 8) + " to " + Math.round(sizes[sizeAt] / 2) + " hours of HD." }] : []),
+        ...(backend.rewindPlace === 2 ? [{ key: "share", kind: "action", name: "Change Rewind Share", note: rewindShare }] : []),
         { key: "hide", kind: "action", name: "Hide Channels", note: "Leave out the channels you don't watch." + (backend.hiddenCount ? " " + backend.hiddenCount + " hidden now." : "") },
         { key: "refresh", kind: "action", name: backend.busy ? "Refreshing…" : "Refresh Channels and Guide", note: (backend.error || backend.guideStatus) + "\nVersion " + backend.version },
         { key: "account", kind: "action", name: backend.hasAccount ? "Change Server or Login" : "Add an IPTV Server", note: backend.hasAccount ? backend.account.user + " on " + backend.account.server : "Sign in to an Xtream Codes server." },
@@ -52,20 +66,34 @@ FocusScope {
         else if (key === "resume") backend.resumeLast = !backend.resumeLast
         else if (key === "hw") backend.hardwareDecoding = !backend.hardwareDecoding
         else if (key === "format") backend.format = backend.format === "ts" ? "m3u8" : "ts"
+        else if (key === "rewind") {
+            const at = (backend.rewindPlace + (by ?? 1) + 3) % 3
+            if (at === 2 && !rewindShare) askShare()
+            else backend.rewindPlace = at
+        } else if (key === "size") backend.rewindSize = sizes[(sizeAt + (by ?? 1) + sizes.length) % sizes.length]
+        else if (key === "share") askShare()
         else if (key === "hide") { hiding = true; hideList.open(currentId) }
         else if (key === "refresh") { if (!backend.busy) backend.reload() }
         else if (key === "account") editAccount()
         else backend.logout()
+        // Some choices bring other rows along; stay on this one.
+        Qt.callLater(() => { const at = items.findIndex(i => i.key === key); if (at >= 0) list.currentIndex = at })
     }
     property int currentId
     property bool hiding: false
-    function open() { hiding = false; list.currentIndex = 0 }
-    function focusContent() { if (hiding) hideList.forceActiveFocus(); else list.forceActiveFocus() }
+    function open() { hiding = false; sharing = false; list.currentIndex = 0 }
+    function focusContent() { if (sharing) shareForm.forceActiveFocus(); else if (hiding) hideList.forceActiveFocus(); else list.forceActiveFocus() }
     HideList { id: hideList; anchors.fill: parent; visible: settings.hiding; onDone: { settings.hiding = false; list.forceActiveFocus() } }
+
+    ShareForm {
+        id: shareForm
+        anchors.fill: parent; visible: settings.sharing; keyboard: settings.keyboard
+        onDone: saved => { settings.sharing = false; if (saved) backend.rewindPlace = 2; list.forceActiveFocus(); list.currentIndex = settings.items.findIndex(i => i.key === "rewind") }
+    }
 
     ListView {
         id: list
-        focus: true; visible: !settings.hiding
+        focus: true; visible: !settings.hiding && !settings.sharing
         anchors { left: parent.left; right: parent.right; top: parent.top; bottom: note.top; bottomMargin: 12 }
         spacing: 6; clip: true
         model: settings.items.length // rows stay put when a value changes
@@ -142,10 +170,10 @@ FocusScope {
             else e.accepted = false
         }
     }
-    ScrollHandle { view: list; opacity: settings.hiding ? 0 : 1; enabled: !settings.hiding }
+    ScrollHandle { view: list; opacity: settings.hiding || settings.sharing ? 0 : 1; enabled: opacity > 0 }
     Label {
         id: note
-        visible: !settings.hiding
+        visible: !settings.hiding && !settings.sharing
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 26 }
         height: 72; wrapMode: Text.WordWrap; maximumLineCount: 3
         text: settings.items[list.currentIndex]?.note ?? ""
