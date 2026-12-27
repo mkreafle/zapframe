@@ -2,7 +2,7 @@
 
 A live TV (IPTV) client for Steam Deck, Steam Frame and any Linux desktop, packaged as a Flatpak.
 It plays from Xtream Codes servers, including Dispatcharr, from M3U playlists, and from HDHomeRun tuners
-on your network. Everything works from a controller.
+on your network. You can pause and rewind live TV, and record it. Everything works from a controller.
 The screen stays on while you watch, including in SteamOS Game Mode.
 
 ![Channel list](docs/images/channels.png)
@@ -21,7 +21,8 @@ Download the file for your device from the [latest release](https://github.com/m
 |---|---|
 | Steam Deck, PCs | `zapper-x86_64.flatpak` |
 | Steam Frame, other 64-bit ARM | `zapper-aarch64.flatpak` |
-| Fire TV sticks | `zapper-firetv.apk`, see [Fire TV](#fire-tv) |
+| Fire TV, Google TV, Android TV | `zapper-firetv.apk`, see [On a TV](#on-a-tv) |
+| A server, such as Unraid | [Zapper Recorder](docs/recorder.md), to record while your devices are off |
 
 Then, in a terminal in the download folder (Desktop Mode on SteamOS):
 
@@ -36,9 +37,10 @@ Artwork for the library entry is in [art/](art/).
 **First start:** enter the server address, username and password. The guide address is optional; when it
 is empty, Zapper asks the server for its guide.
 
-## Fire TV
+## On a TV
 
-There is a version for Fire TV sticks with Fire OS 6 or newer, and it is worked entirely with the remote. It is
+There is an app for Fire TV sticks with Fire OS 6 or newer, worked entirely with the remote. It is made to run on Google TV and
+Android TV too, such as Chromecast and NVIDIA Shield, but hasn't been tried on a real one yet. It is
 `zapper-firetv.apk` in the [latest release](https://github.com/mkreafle/zapper/releases/latest).
 How to install it and what the buttons do is in [firetv/README.md](firetv/README.md).
 
@@ -69,6 +71,43 @@ keeps its own favourites and recent channels.
 - Every channel being watched takes one tuner. When all are busy, Zapper says so.
 - If you have several, Zapper uses the first one that answers, or the one whose address you type.
 
+## Pause and rewind live TV
+
+Press A while watching to open the time bar. Then:
+
+| Controller | Keyboard | |
+|---|---|---|
+| A | Enter, or Space at any time | Pause and play |
+| Left / right | Arrows | 30 seconds back or on |
+| L2 (R2 on a Steam Frame) | Home | Back to live |
+| B | Esc | Close the bar and carry on playing |
+
+`,` and `.` also jump 30 seconds, without opening the bar first. You can go back as far as Zapper has kept the channel, which begins when you
+switch to it and is dropped when you leave it. **Settings > Rewind Space** says where it is kept:
+
+- **Memory:** about 10 to 25 minutes in HD. Nothing is written to a drive.
+- **This Device:** longer, up to the limit you choose. An hour of HD takes about 2 to 8 GB.
+- **Network:** the same on an SMB share, such as one on a NAS. If it can't be reached, memory is used.
+
+## Recording
+
+Choose a programme in the guide, or open the options while watching: **Record**, **Record Every Episode** or **Record New
+Episodes**. The **Recordings** page in the side bar has what is recorded and scheduled, and your series. You can play a recording while it is still
+running. There are two ways to record:
+
+- **This device** records while Zapper is open and the device is awake. Recordings go to `Videos/Zapper`, or to an SMB share if you choose
+  **Network** under **Settings > Recordings Folder**. If the share goes away, they wait on the device until it is back.
+- **[Zapper Recorder](docs/recorder.md)** runs on a server and records whether your devices are on or not. All paired devices
+  share its schedule and recordings. Once you add it, it does all the recording.
+
+Recordings are sorted into `Movies` and `Shows` folders with descriptions and pictures, so Jellyfin, Plex and Kodi can use them
+as they are. Commercial breaks are looked for afterwards and marked in files next to the video, which isn't changed itself. See
+[the recorder's guide](docs/recorder.md#files) for the files.
+
+**Settings > Record Longer** starts earlier and ends later than the guide says, for programmes that overrun.
+
+Record only what you may. The rules for copying television differ between countries and providers.
+
 ## Search, reminders, sleep timer and hidden channels
 
 - **Search**, the last button above the channel list, looks through channel names and the whole guide, by title and
@@ -86,13 +125,13 @@ keeps its own favourites and recent channels.
 | Controller | Keyboard | Watching TV | In the menu |
 |---|---|---|---|
 | D-pad / left stick | Arrows | Up/down change channel, left opens the list, right opens options | Move |
-| A | Enter | Show or hide channel info, retry a failed channel | Select |
+| A | Enter | [Pause and rewind](#pause-and-rewind-live-tv), retry a failed channel | Select |
 | B | Esc | Open the channel list | Back to TV |
 | X | F | Favourite | Favourite |
 | Y | G | Guide | Guide |
 | L1 / R1 | [ / ] | Change channel | Previous / next group; two hours in the guide |
 | L2 | Home | Last channel | Top of the list; now in the guide |
-| Menu | S (menu), O (TV) | Options: audio, subtitles, picture, sleep timer | Settings |
+| Menu | S (menu), O (TV) | Options: record, audio, subtitles, picture, sleep timer | Settings |
 
 The hints on screen show the buttons of the controller you used last: Steam Deck, Xbox, PlayStation or
 Switch. On a Switch controller the buttons go by their letters, so A selects.
@@ -161,8 +200,8 @@ Needs `org.flatpak.Builder` from Flathub. The bundle lands in `dist/`. See
 
 ## Notes
 
-- Your login is stored unencrypted in the app's sandbox folder, readable only by your user.
-- Live channels only: no films, series or catch-up.
+- Your login, and that of a network share, is stored unencrypted in the app's sandbox folder, readable only by your user.
+- Live channels only: no films, series or catch-up from the server.
 
 ## Licence
 

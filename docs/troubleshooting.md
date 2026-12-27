@@ -42,6 +42,22 @@ flatpak override --user --reset net.shadoworks.Zapper
 Interlaced channels and MPEG-2, which many HDHomeRun channels use, are still decoded in software because
 the chip can't play them.
 
+**A channel can't be paused.** Rewind needs a moment after the channel starts. On a TV, channels that only come as HLS can't be paused.
+
+**Rewind doesn't use the network share.** Settings > Rewind Space says whether it is in use now. A change applies from the next channel.
+If the share can't be reached or is too slow, use Memory or This Device.
+
+**A recording is missing.** Without Zapper Recorder, Zapper has to be open and the device awake when the programme starts. The
+Recordings page says why a recording failed. "All tuners or connections are in use" means other channels were being watched or
+recorded; many IPTV logins allow only one or two at a time.
+
+**The end of a programme is cut off.** Choose more time under Settings > Record Longer.
+
+**Commercial marks are wrong or missing.** They are found by black and silent moments and the channel's logo, which doesn't suit every
+channel. Turn them off with Settings > Mark Commercials.
+
+**Something about the recorder** is in [its own guide](recorder.md#if-something-doesnt-work).
+
 **Discord shows nothing.** Settings > Show on Discord says whether Zapper is connected. In Discord, check
 that sharing your activity is allowed in its settings. If Discord isn't a Flatpak, start it before Zapper.
 The Equibop Flatpak keeps its connection to itself, so it has to be opened to Zapper, which also lets Zapper

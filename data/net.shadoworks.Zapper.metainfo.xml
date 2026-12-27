@@ -7,7 +7,7 @@
   <summary>Watch live IPTV with a controller</summary>
   <developer id="net.shadoworks"><name>Shadoworks</name></developer>
   <description>
-    <p>Zapper plays live channels from Xtream Codes compatible servers, M3U playlists and HDHomeRun tuners. It is built for handhelds and the couch: everything works from a controller, and the screen stays on while TV is playing.</p>
+    <p>Zapper plays live channels from Xtream Codes compatible servers, M3U playlists and HDHomeRun tuners, can pause and rewind them, and records programmes and series. It is built for handhelds and the couch: everything works from a controller, and the screen stays on while TV is playing.</p>
   </description>
   <launchable type="desktop-id">net.shadoworks.Zapper.desktop</launchable>
   <categories><category>AudioVideo</category><category>TV</category></categories>
@@ -16,6 +16,9 @@
   <url type="homepage">https://github.com/mkreafle/zapper</url>
   <url type="bugtracker">https://github.com/mkreafle/zapper/issues</url>
   <releases>
+    <release version="1.7.0" date="2026-12-27">
+      <description><p>Pause and rewind live TV. Record programmes and whole series into folders for Jellyfin, Plex and Kodi, with commercial breaks marked. Zapper Recorder does it on a server while your devices are off, and all of them share its recordings.</p></description>
+    </release>
     <release version="1.6.0" date="2026-12-27">
       <description><p>Search covers the guide as well as the channels, reminders for programmes, a sleep timer, and channels can be hidden. Zapper for Fire TV has the same and now shares the version number.</p></description>
     </release>

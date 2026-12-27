@@ -9,13 +9,21 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 | `src/backend` | Account, channels, guide, favourites and preferences, exposed to QML |
 | `src/xtream`, `src/m3u`, `src/hdhr`, `src/epg` | Xtream Codes, M3U, HDHomeRun and XMLTV parsing, without I/O |
 | `src/tunerfinder` | Searches the network for HDHomeRun tuners |
+| `src/session` | One connection to a channel, shared by watching and recording |
+| `src/feed`, `src/tape` | Fetch a live channel into a buffer that can be paused and rewound |
+| `src/storage`, `src/httpfile` | Files on this device, on SMB shares and on the recorder |
+| `src/recorder`, `src/library` | Schedule, recording, and the folders and descriptions for media servers |
+| `src/adbreaks` | Finds commercial breaks |
+| `src/server` | [Zapper Recorder](recorder.md), the stand-alone program in the container |
+| `src/remote` | Talks to it from Zapper |
 | `src/player` | mpv, reconnecting, stall detection |
 | `src/keepawake` | Holds off dimming and sleep |
 | `src/headset` | Notices when a Steam Frame is taken off |
 | `src/discord` | Shows what is on in Discord, over its local socket |
 | `src/desktop` | Windows and monitors on a normal desktop |
 | `src/gamepad` | Turns controller input into key events |
-| `firetv/` | The Fire TV app: separate Android code, with [its own notes](../firetv/README.md) |
+| `docker/` | The recorder's container and Unraid template |
+| `firetv/` | The TV app: separate Android code, with [its own notes](../firetv/README.md) |
 | `qml/` | The interface; colours and sizes are in `Theme.qml` |
 | `tests/` | Unit tests, also run by the Flatpak build |
 | `art/` | Steam library artwork and the script that draws it |
@@ -37,6 +45,14 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 - **Button labels.** QML names buttons as on the Deck and looks them up in `gamepad.glyphs`. Steam's virtual
   controller claims to be an Xbox one, so anything from Valve keeps the Deck's labels unless Steam's
   `virtualgamepadinfo.txt` names another controller. The Flatpak may read that one file.
+- **One connection per channel.** Many logins allow only one, and a tuner serves one. Anything that needs a channel asks for its `Session`
+  and never opens the address itself.
+- **Slow shares.** Closing a large file on a network share can take over 20 seconds. All file work happens off the main thread, and a
+  recording goes to this device while its share is away.
+- **Recorder.** Devices hold a random token and the recorder only its hash. A pairing code works once. `/`, `/zapper` and `/pair` are
+  the only addresses that answer without a token. It must never log stream addresses, which contain the login.
+- **Commercials.** A break needs black and silence at its edges; a missing channel logo in between confirms it. Black bars
+  are removed first, because their edges look like a logo.
 - **Discord.** Only names, times and descriptions go out. Never add the guide's logos,
   posters or links: they can contain the server's address. The only picture is Zapper's own icon, from this repository.
   Test with a stand-in socket, because anything sent to the real one is seen by your friends.

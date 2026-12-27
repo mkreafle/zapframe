@@ -1,12 +1,35 @@
-# Zapper for Fire TV
+# Zapper for TV
 
-Live TV from an Xtream Codes server, an M3U playlist or an HDHomeRun, on Fire TV sticks with Fire OS 6 or newer.
-A native Android app with the look of [Zapper for Linux](../README.md). It does not run on Vega OS, which the newest
-sticks have: look under **Settings > My Fire TV > About**.
+Live TV from an Xtream Codes server, an M3U playlist or an HDHomeRun. A native Android app with the look of
+[Zapper for Linux](../README.md).
+
+| Device | |
+|---|---|
+| Fire TV sticks, Fire OS 6 or newer | Tested on a Fire TV Stick HD, 4K and 4K Max |
+| Google TV and Android TV 7.1 or newer: Chromecast with Google TV, NVIDIA Shield | Should work, but only tried in an emulator so far. [Tell us](https://github.com/mkreafle/zapper/issues) how it goes |
+| Fire TV sticks with Vega OS, the newest ones | Doesn't run. Look under **Settings > My Fire TV > About** |
 
 ## Install
 
-Download `zapper-firetv.apk` from the [latest release](https://github.com/mkreafle/zapper/releases/latest).
+The file is `zapper-firetv.apk` from the [latest release](https://github.com/mkreafle/zapper/releases/latest), the same one for every
+device. Newer versions install the same way and keep your login and favourites.
+
+### Google TV and NVIDIA Shield
+
+No computer needed. Menu names differ a little between versions.
+
+1. Install **Downloader** by AFTVnews from the Play Store on the TV.
+2. Allow it to install apps:
+   - **Google TV:** open **Settings > System > About** and press OK on **Android TV OS build** seven times. Then turn on
+     Downloader under **Settings > Apps > Security & restrictions > Unknown sources**.
+   - **Shield:** turn on Downloader under **Settings > Device Preferences > Security & restrictions > Unknown sources**.
+3. Open Downloader and enter this address, then choose **Install**:
+
+       https://github.com/mkreafle/zapper/releases/latest/download/zapper-firetv.apk
+
+4. Turn Downloader off again under Unknown sources. Zapper is with your other apps.
+
+### Fire TV, from a computer
 
 1. On the stick, open **Settings > My Fire TV > About**, highlight the stick's name and press Select seven times.
 2. In **My Fire TV > Developer Options**, turn on **ADB Debugging**. The address is under **About > Network**.
@@ -15,7 +38,9 @@ Download `zapper-firetv.apk` from the [latest release](https://github.com/mkreaf
        adb connect <the stick's address>
        adb install -r zapper-firetv.apk
 
-Turn ADB Debugging off again afterwards. Newer versions install the same way and keep your login and favourites.
+Turn ADB Debugging off again afterwards.
+
+### First start
 
 An HDHomeRun on your network is found by itself. Add an IPTV server or a playlist in **Settings**.
 
@@ -52,6 +77,7 @@ Channels that only come as HLS (`.m3u8`) can't be paused.
 The device doesn't record by itself: it has little room, and it sleeps when the TV is off. Zapper Recorder on a server does it,
 and every device sees the same schedule and recordings. Choose **Add a Recorder** in Settings, then type the pairing code, which
 is in the recorder's log and on every Zapper that is paired already (**Settings > Recorder > Add Another Device**).
+[How to set up the recorder](../docs/recorder.md).
 
 ## Building
 
