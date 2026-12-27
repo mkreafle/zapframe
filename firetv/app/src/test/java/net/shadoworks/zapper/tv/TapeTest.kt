@@ -86,6 +86,12 @@ class TapeTest {
         f.stop(); server.close()
         assertTrue(events[0] is Feed.Event.Flowing); assertTrue(events[1] is Feed.Event.Lost); assertTrue(events[2] is Feed.Event.Flowing)
     }
+    @Test fun feedKeepsAtAnUnreachableServer() {
+        val port = ServerSocket(0).use { it.localPort }; val events = java.util.Collections.synchronizedList(ArrayList<Feed.Event>())
+        val f = Feed(Tape(8L shl 20), "http://127.0.0.1:$port/", "x", "") { events += it }
+        val until = System.currentTimeMillis() + 8000; while (events.size < 4 && System.currentTimeMillis() < until) Thread.sleep(20)
+        f.stop(); assertEquals(4, events.size); assertTrue(events.all { it is Feed.Event.Lost }) // it may still have the format
+    }
     @Test fun feedLeavesTheRest() {
         val server = ServerSocket(0)
         thread(isDaemon = true) { val s = server.accept(); s.getInputStream().read(ByteArray(2000)); s.getOutputStream().write(("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n#EXTM3U\n" + "x".repeat(2000)).toByteArray()); s.close() }
