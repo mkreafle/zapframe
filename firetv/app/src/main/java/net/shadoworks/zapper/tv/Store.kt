@@ -56,6 +56,17 @@ class Store(context: Context) {
     val tuner get() = s("tuner"); val tuners get() = s("tuners").toIntOrNull() ?: 0
     var resumeLast get() = prefs.getBoolean("resume", false); set(v) = put("resume" to v)
     var matchFilm get() = prefs.getBoolean("film", false); set(v) = put("film" to v)
+    var rewind get() = s("rewind").toIntOrNull() ?: 1; set(v) = put("rewind" to v)
+    /** For the recorder, which keeps its address and key here. */
+    fun setting(key: String) = s(key)
+    fun remember(vararg pairs: Pair<String, Any?>) = put(*pairs)
+    val deviceName: String = android.provider.Settings.Global.getString(context.contentResolver, "device_name")?.ifEmpty { null } ?: android.os.Build.MODEL
+    /** What a recorder needs to record the same channels. */
+    fun sourcesForRecorder() = org.json.JSONObject().apply {
+        if (server.isNotEmpty()) put("iptv", org.json.JSONObject().put("server", server).put("user", user).put("password", pass).put("epgUrl", epgUrl))
+        if (playlist.isNotEmpty()) put("m3u", org.json.JSONObject().put("url", playlist).put("epgUrl", playlistEpg))
+        if (tuner.isNotEmpty()) put("hdhr", org.json.JSONObject().put("address", tuner))
+    }
     var format get() = s("format").ifEmpty { "ts" }; set(v) = put("format" to v)
     val tunerInfo get() = "HDHomeRun at ${tuner.substringAfter("://")}" + if (tuners > 0) ", $tuners tuner${if (tuners == 1) "" else "s"}" else ""
 
@@ -303,4 +314,4 @@ class Store(context: Context) {
     /** For test builds, so that a login needn't be typed with a remote. */
     fun provision(values: Map<String, String>) = put(*values.toList().toTypedArray())
 }
-object BuildInfo { const val VERSION = "1.6.0" }
+object BuildInfo { const val VERSION = "1.7.0" }

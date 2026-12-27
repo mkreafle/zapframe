@@ -21,19 +21,37 @@ An HDHomeRun on your network is found by itself. Add an IPTV server or a playlis
 
 ## Remote
 
+Arrows, Select and Back are enough for everything, so the short remotes of Google TV work too. The other buttons are shortcuts.
+
 | | Watching | Channels | Guide |
 |---|---|---|---|
-| Select | Channel info | Watch; on a later programme, reminder on or off | Watch channel; on a later programme, reminder on or off |
+| Select | Pause and rewind | Watch; on a later programme, its options | Watch channel; on a later programme, its options |
+| Hold Select | Options | Options: record, remind, favourite | Options: record, remind, favourite |
 | Up / Down | Change channel | Move | Move |
 | Left | Channel list | Menu on the left | Earlier |
 | Right | Options | | Later |
 | Back | Channel list | Back to TV | Back to TV |
 | Menu | Options | Settings | Now |
-| Rewind / Fast forward | Last channel / Guide | Previous / next group | 2 hours back / on |
-| Play/Pause | Favourite | Favourite | Favourite |
+| Rewind / Fast forward | Back 30 seconds / on, or the guide when live | Previous / next group | 2 hours back / on |
+| Play/Pause | Pause | Favourite | Favourite |
 
 Search, reminders, the sleep timer and hidden channels work as described in the [main guide](../README.md#search-reminders-sleep-timer-and-hidden-channels).
 Reminders appear while Zapper is open.
+
+## Pause and rewind live TV
+
+Press **Select** while watching. Then Select pauses and plays, Left and Right jump 30 seconds (hold them to go faster), Up or
+Down returns to live, and Back leaves it. The last few minutes are always in memory. Once you pause or rewind, everything from
+then on is kept on the device, up to 3 GB, until you change channel. **Settings > Rewind Space** changes that. After three
+minutes on pause the screen goes nearly dark.
+
+Channels that only come as HLS (`.m3u8`) can't be paused.
+
+## Recording
+
+The device doesn't record by itself: it has little room, and it sleeps when the TV is off. Zapper Recorder on a server does it,
+and every device sees the same schedule and recordings. Choose **Add a Recorder** in Settings, then type the pairing code, which
+is in the recorder's log and on every Zapper that is paired already (**Settings > Recorder > Add Another Device**).
 
 ## Building
 
@@ -51,7 +69,9 @@ release's key, so a release can be installed over them and keeps the login. Rele
 
 ## Notes for changes
 
-- `Model`, `Epg`, `Reminders` and `Sources` are plain Kotlin and covered by `CoreTest`; `Store` loads and remembers, `Tv` plays, `Ui` draws every screen.
+- `Model`, `Epg`, `Reminders` and `Sources` are plain Kotlin and covered by `CoreTest`, `Tape`, `Feed` and `Recordings` by `TapeTest`; `Store` loads and remembers, `Tv` plays, `Recorder` talks to the server, `Ui` draws every screen.
+- `Feed` puts a channel on a `Tape` and reconnects by itself; the player reads from the tape and begins again after each interruption. Constant writing wears out flash, so the tape stays in memory until somebody pauses or rewinds.
+- Select acts when it is let go, because holding it opens the options.
 - Leaving the app must free the tuner. The player's listeners are removed before it is released, because a slow release reports an error that would otherwise reconnect.
 - Never log or show addresses: they contain the login.
 - Android doesn't follow redirects between http and https by itself.

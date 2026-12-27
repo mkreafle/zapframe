@@ -18,7 +18,7 @@ object Theme {
     private fun c(rgb: Long) = (0xff000000 or rgb).toInt()
     val surface = c(0x111418); val low = c(0x191c20); val container = c(0x1d2024); val high = c(0x272a2f)
     val text = c(0xe1e2e8); val dim = c(0xc3c7cf); val outline = c(0x42474e); val faint = c(0x7c828b); val primary = c(0xa0cafd); val ink = c(0x003258)
-    val secondary = c(0x3b4858); val secondaryInk = c(0xd6e3f7); val error = c(0xffb4ab)
+    val secondary = c(0x3b4858); val secondaryInk = c(0xd6e3f7); val error = c(0xffb4ab); val recording = c(0xff5a4f); val advert = c(0xe6c36a)
     const val FLOAT = 0xf21d2024.toInt()
 
     private lateinit var regular: Typeface
@@ -69,6 +69,8 @@ class Pen {
         canvas.save(); canvas.translate(x, y); b.draw(canvas); canvas.restore()
         return b.height.toFloat()
     }
+    /** How tall [block] will be. */
+    fun lines(s: String, w: Float, size: Float): Float = if (s.isEmpty()) 0f else StaticLayout.Builder.obtain(s, 0, s.length, paint(size, false), w.toInt()).setMaxLines(9).setLineSpacing(0f, 1.12f).build().height.toFloat()
     fun icon(name: String, cx: Float, cy: Float, size: Float, color: Int) {
         fill.color = color
         canvas.save(); canvas.translate(cx - size / 2, cy + size / 2); canvas.scale(size / 960, size / 960); canvas.drawPath(Icons[name], fill); canvas.restore()
