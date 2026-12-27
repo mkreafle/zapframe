@@ -51,11 +51,13 @@ QString Remote::normaliseAddress(const QString &typed)
     return url.adjusted(QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment | QUrl::RemoveUserInfo).toString();
 }
 
-void Remote::use(const QString &address, const QString &token)
+void Remote::use(const QString &address, const QString &token, const QString &other, const QString &id)
 {
     ++m_session;
     m_address = address;
     m_token = token;
+    m_other = other;
+    m_id = id;
     m_state = {};
     m_list.clear();
     m_series.clear();
@@ -107,6 +109,13 @@ QString Remote::problemOf(QNetworkReply *r, const QJsonObject &o)
 void Remote::take(const QJsonObject &state)
 {
     m_state = state;
+    const QString id = state.value(u"id").toString(), away = normaliseAddress(this->away());
+    const QString other = away.isEmpty() || away == m_address ? m_other : away;
+    if (id != m_id || other != m_other) {
+        m_id = id;
+        m_other = other;
+        emit moved();
+    }
     m_list.clear();
     m_series.clear();
     for (const QJsonValue &v : state.value(u"recordings").toArray())
@@ -115,14 +124,34 @@ void Remote::take(const QJsonObject &state)
         m_series << Series::fromJson(v.toObject());
 }
 
-void Remote::refresh()
+void Remote::refresh() { look(false); }
+
+// Leaving home or coming back. The token only goes there once it has said that it is the same recorder.
+void Remote::tryOther()
+{
+    QNetworkRequest q(QUrl(m_other + u"/zapper"));
+    q.setTransferTimeout(8s);
+    q.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    QNetworkReply *r = m_net.get(q);
+    connect(r, &QNetworkReply::finished, this, [this, r, session = m_session, asked = m_other] {
+        r->deleteLater();
+        if (session != m_session || asked != m_other || r->error() != QNetworkReply::NoError
+            || QJsonDocument::fromJson(r->readAll()).object().value(u"id").toString() != m_id)
+            return;
+        std::swap(m_address, m_other);
+        emit moved();
+        look(true);
+    });
+}
+
+void Remote::look(bool second)
 {
     if (!active())
         return;
     QNetworkReply *r = m_net.get(request(m_address, QStringLiteral("/state")));
-    connect(r, &QNetworkReply::finished, this, [this, r, session = m_session] {
+    connect(r, &QNetworkReply::finished, this, [this, r, second, session = m_session, asked = m_address] {
         r->deleteLater();
-        if (session != m_session)
+        if (session != m_session || asked != m_address)
             return;
         const QJsonObject o = QJsonDocument::fromJson(r->readAll()).object();
         const bool was = std::exchange(m_reached, r->error() == QNetworkReply::NoError && o.contains(u"recordings"));
@@ -133,6 +162,8 @@ void Remote::refresh()
         } else if (was != m_reached) {
             emit changed();
         }
+        if (!m_reached && !m_refused && !second && !m_other.isEmpty() && !m_id.isEmpty())
+            tryOther();
     });
 }
 

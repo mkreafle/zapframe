@@ -1,5 +1,6 @@
 #include "server.h"
 #include "storage.h"
+#include <QNetworkInterface>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -69,6 +70,8 @@ bool Server::listen(quint16 port, const QHostAddress &address)
         return false;
     if (port && !m_udp.bind(QHostAddress::AnyIPv4, port, QUdpSocket::ShareAddress))
         qWarning("Devices can't find this recorder by themselves; enter its address in Zapper.");
+    if (port && !away().isEmpty())
+        qInfo("Away from home: %s", qUtf8Printable(away()));
     return true;
 }
 
@@ -97,6 +100,19 @@ void Server::newCode()
     m_misses = 0;
     m_code = QStringLiteral("%1").arg(QRandomGenerator::system()->bounded(1000000), 6, 10, QLatin1Char('0'));
     qInfo("To add a device: Zapper, Settings, Add a Recorder. Pairing code: %s", qPrintable(m_code));
+}
+
+QString Server::away() const
+{
+    // Set by hand if the container can't see Tailscale, or for a name.
+    if (const QString given = qEnvironmentVariable("ZAPPER_ADDRESS"); !given.isEmpty())
+        return given.contains(u"://") ? given : QStringLiteral("http://%1").arg(given) + (given.contains(u':') ? QString() : QStringLiteral(":%1").arg(m_tcp.serverPort()));
+    for (const QNetworkInterface &i : QNetworkInterface::allInterfaces())
+        if (i.name().startsWith(u"tailscale") && i.flags() & QNetworkInterface::IsUp)
+            for (const QNetworkAddressEntry &e : i.addressEntries())
+                if (e.ip().isInSubnet(QHostAddress(QStringLiteral("100.64.0.0")), 10))
+                    return QStringLiteral("http://%1:%2").arg(e.ip().toString()).arg(m_tcp.serverPort());
+    return {};
 }
 
 bool Server::known(const QByteArray &token) const { return !token.isEmpty() && m_devices.contains(hash(token)); }
@@ -135,7 +151,7 @@ QJsonObject Server::state() const
     QJsonArray devices;
     for (auto it = m_devices.begin(); it != m_devices.end(); ++it)
         devices << QJsonObject{{"id", it.key().left(12)}, {"name", it->toString()}, {"you", it.key() == m_asking}};
-    return {{"id", m_id}, {"name", m_name}, {"version", APP_VERSION}, {"code", m_code}, {"devices", devices}, {"recordings", recordings}, {"series", series}, {"sources", sources},
+    return {{"id", m_id}, {"name", m_name}, {"version", APP_VERSION}, {"away", away()}, {"code", m_code}, {"devices", devices}, {"recordings", recordings}, {"series", series}, {"sources", sources},
             {"margin", m_margin}, {"markCommercials", m_marks}, {"free", QStorageInfo(m_folder).bytesAvailable()}, {"now", now()}};
 }
 

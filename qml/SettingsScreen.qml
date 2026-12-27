@@ -66,7 +66,7 @@ FocusScope {
 
     function host(address) { return address.replace(/^https?:\/\//, "").replace(/:47853$/, "") }
     function letIn() {
-        choices.ask("Add Another Device", "On the other device, open Settings and choose Add a Recorder.\n\nAddress:  " + host(backend.recorderAddress) + "\nPairing code:  " + backend.recorderCode
+        choices.ask("Add Another Device", "On the other device, open Settings and choose Add a Recorder.\n\nAddress:  " + host(backend.recorderAddress) + (backend.recorderAway && backend.recorderAway !== backend.recorderAddress ? "\nOver Tailscale:  " + host(backend.recorderAway) : "") + "\nPairing code:  " + backend.recorderCode
             + "\n\nThe code works for one device, then there is a new one here.", [{ name: "Done", run: () => {} }])
     }
     function putOut() {

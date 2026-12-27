@@ -67,6 +67,35 @@ private slots:
         QVERIFY(post(r, "/stop", {}).contains("isn't paired"));
     }
 
+    void awayFromHome()
+    {
+        const QString d = fresh();
+        Server s(d + "/config", d + "/tv"), stranger(d + "/other", d + "/tv");
+        QVERIFY(s.listen(0, QHostAddress::LocalHost));
+        QVERIFY(stranger.listen(0, QHostAddress::LocalHost));
+        qputenv("ZAPPER_ADDRESS", address(s).toUtf8());
+        Remote r;
+        const QString token = pair(r, s, s.code()), home = QStringLiteral("http://127.0.0.1:1"); // nothing answers there
+        r.use(address(s), token);
+        QTRY_VERIFY(r.reached());
+        QCOMPARE(r.away(), address(s));
+        const QString id = r.id();
+        QVERIFY(!id.isEmpty());
+        r.use(home, token, address(s), id);
+        QTRY_VERIFY(r.reached());
+        QCOMPARE(r.address(), address(s));
+        QCOMPARE(r.other(), home); // and back again later
+        r.use(home, token, address(stranger), id); // another recorder doesn't get the token
+        QTest::qWait(300);
+        QVERIFY(!r.reached());
+        QCOMPARE(r.address(), home);
+        qputenv("ZAPPER_ADDRESS", "tower");
+        r.use(address(s), token);
+        QTRY_VERIFY(r.reached());
+        QCOMPARE(r.other(), QStringLiteral("http://tower:%1").arg(s.port()));
+        qunsetenv("ZAPPER_ADDRESS");
+    }
+
     void severalDevices()
     {
         const QString d = fresh();

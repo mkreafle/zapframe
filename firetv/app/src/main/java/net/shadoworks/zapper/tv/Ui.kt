@@ -279,7 +279,7 @@ class Ui(context: Context, private val store: Store, private val tv: Tv, private
             val others = recorder.state.devices.filter { !it.you }
             return ask("Recorder", recorder.info + if (others.isEmpty()) "" else "\nAlso paired: " + others.joinToString(", ") { it.name }, buildList {
                 if (recorder.state.code.isNotEmpty() && recorder.reached) add(Choice("Add Another Device", "Shows the pairing code.") {
-                    ask("Add Another Device", "On the other device, open Settings and choose Add a Recorder.\n\nAddress:  ${Recordings.host(recorder.address)}\nPairing code:  ${recorder.state.code}\n\nThe code works for one device, then there is a new one here.", listOf(Choice("Done"))) })
+                    ask("Add Another Device", "On the other device, open Settings and choose Add a Recorder.\n\nAddress:  ${Recordings.host(recorder.address)}${if (recorder.state.away.let { it.isEmpty() || it == recorder.address }) "" else "\nOver Tailscale:  ${Recordings.host(recorder.state.away)}"}\nPairing code:  ${recorder.state.code}\n\nThe code works for one device, then there is a new one here.", listOf(Choice("Done"))) })
                 if (others.isNotEmpty()) add(Choice("Remove a Device") { ask("Remove a Device", "It can't see or change recordings any more until it is paired again.",
                     others.take(6).map { d -> Choice(d.name) { recorder.post("/unpair", JSONObject().put("device", d.id), ::tell) } } + Choice("Cancel")) })
                 add(Choice("Send It My TV Sources", "After you changed a login or added a source here.", ::sendSources))

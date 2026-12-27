@@ -23,7 +23,12 @@ Backend::Backend(QObject *parent)
         if (std::exchange(m_recorderFound, address) != address)
             emit recorderFoundChanged();
     });
-    m_remote.use(m_settings.value("recorder/address").toString(), m_settings.value("recorder/token").toString());
+    connect(&m_remote, &Remote::moved, this, [this] {
+        m_settings.setValue("recorder/address", m_remote.address());
+        m_settings.setValue("recorder/other", m_remote.other());
+        m_settings.setValue("recorder/id", m_remote.id());
+    });
+    m_remote.use(m_settings.value("recorder/address").toString(), m_settings.value("recorder/token").toString(), m_settings.value("recorder/other").toString(), m_settings.value("recorder/id").toString());
     connect(&m_recorder, &Recorder::finished, this, [this](const QString &id) {
         if (const Recording *r = m_recorder.find(id); r && r->state == Recording::Failed)
             emit recordingFailed(describe(*r));

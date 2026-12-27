@@ -38,6 +38,7 @@ object Recordings {
     class Device(val id: String, val name: String, val you: Boolean)
     class State(o: JSONObject = JSONObject()) {
         private fun <T> all(a: JSONArray?, make: (JSONObject) -> T) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map(make)
+        val id: String = o.optString("id"); val away = address(o.optString("away")) // over Tailscale
         val name: String = o.optString("name"); val code: String = o.optString("code"); val free = o.optLong("free", -1)
         val margin = o.optInt("margin"); val marks = o.optBoolean("markCommercials", true)
         val list = all(o.optJSONArray("recordings"), ::Recording); val series = all(o.optJSONArray("series"), ::Series)
@@ -121,8 +122,30 @@ class Recorder(private val store: Store) {
             main.post { if (mine == session) done(r.getOrNull(), r.exceptionOrNull()?.let { it as? Problem ?: Problem("The recorder can't be reached.") }) }
         }
     }
-    private fun take(o: JSONObject) { if (o.has("recordings")) { state = Recordings.State(o); reached = true; refused = false } }
-    fun refresh() { if (active) run(address, token, "/state", null) { o, e -> if (o != null) take(o) else { reached = false; refused = e?.code == 401 }; changed() } }
+    private fun take(o: JSONObject) {
+        if (!o.has("recordings")) return
+        state = Recordings.State(o); reached = true; refused = false
+        if (state.id != store.setting("recorderId")) store.remember("recorderId" to state.id)
+        if (state.away.isNotEmpty() && state.away != address && state.away != other) store.remember("recorderOther" to state.away)
+    }
+    /** Where it can be reached from elsewhere, or at home if [address] is that. */
+    private val other get() = store.setting("recorderOther")
+    fun refresh() = look(false)
+    private fun look(second: Boolean) {
+        if (!active) return
+        val asked = address
+        run(asked, token, "/state", null) { o, e ->
+            if (asked != address) return@run
+            if (o != null) take(o) else { reached = false; refused = e?.code == 401; if (!refused && !second) tryOther() }
+            changed()
+        }
+    }
+    /** Leaving home or coming back. The token only goes there once it has said that it is the same recorder. */
+    private fun tryOther() {
+        val there = other; val id = store.setting("recorderId")
+        if (there.isEmpty() || id.isEmpty()) return
+        run(there, "", "/zapper", null) { o, _ -> if (o?.optString("id") == id && there == other) { store.remember("recorder" to there, "recorderOther" to address); look(true) } }
+    }
     /** [done] gets a problem in words, or nothing. */
     fun post(path: String, body: JSONObject, done: (String) -> Unit = {}) = run(address, token, path, body) { o, e -> if (o != null) take(o); done(e?.message ?: ""); changed() }
 
@@ -132,13 +155,13 @@ class Recorder(private val store: Store) {
         run(base, "", "/pair", JSONObject().put("code", code.trim()).put("device", store.deviceName)) { o, e ->
             val key = o?.optString("token") ?: ""
             if (key.isEmpty()) return@run done(e?.message ?: "There is no Zapper Recorder at that address.")
-            session++; store.remember("recorder" to base, "recorderToken" to key); state = Recordings.State(); start(); done("")
+            session++; store.remember("recorder" to base, "recorderToken" to key, "recorderOther" to null, "recorderId" to null); state = Recordings.State(); start(); done("")
         }
     }
     fun leave() {
         val base = address; val key = token
         pool.execute { runCatching { send(base, key, "/unpair", JSONObject()) } } // if it can't be reached it keeps a token that nobody has
-        session++; stop(); store.remember("recorder" to null, "recorderToken" to null); state = Recordings.State(); reached = false; refused = false; changed()
+        session++; stop(); store.remember("recorder" to null, "recorderToken" to null, "recorderOther" to null, "recorderId" to null); state = Recordings.State(); reached = false; refused = false; changed()
     }
     fun record(source: String, c: Channel, p: Programme?, every: Boolean, onlyNew: Boolean, done: (String) -> Unit) {
         val now = System.currentTimeMillis() / 1000

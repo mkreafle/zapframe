@@ -63,6 +63,7 @@ class Backend : public QObject
     Q_PROPERTY(bool recorderReached READ recorderReached NOTIFY recordingsChanged)
     Q_PROPERTY(QString recorderInfo READ recorderInfo NOTIFY recordingsChanged)
     Q_PROPERTY(QString recorderAddress READ recorderAddress NOTIFY recordingsChanged)
+    Q_PROPERTY(QString recorderAway READ recorderAway NOTIFY recordingsChanged) // over Tailscale
     Q_PROPERTY(QString recorderCode READ recorderCode NOTIFY recordingsChanged) // to pair one more device
     Q_PROPERTY(QVariantList recorderDevices READ recorderDevices NOTIFY recordingsChanged) // id, name, you
     Q_PROPERTY(QString recorderFound READ recorderFound NOTIFY recorderFoundChanged) // an address on this network
@@ -115,6 +116,7 @@ public:
     bool recorderReached() const { return m_remote.reached(); }
     QString recorderInfo() const;
     QString recorderAddress() const { return m_remote.address(); }
+    QString recorderAway() const { return m_remote.away(); }
     QString recorderCode() const { return m_remote.code(); }
     QVariantList recorderDevices() const { return m_remote.devices(); }
     QString recorderFound() const { return m_recorderFound; }

@@ -29,6 +29,7 @@ private:
     Reply record(const QJsonObject &o);
     void sendFile(Connection *c, const Request &q, const QString &path, const QByteArray &type);
     QJsonObject state() const;
+    QString away() const; // its address over Tailscale, for when a device has left home; empty if there is none
     QByteArray page() const;
     bool known(const QByteArray &token) const;
     void newCode();

@@ -17,11 +17,15 @@ public:
     void search(); // on this network; found() for each
     static QString normaliseAddress(const QString &typed); // http://host:port, empty if unusable
 
-    void use(const QString &address, const QString &token); // empty: none
+    // Empty: none. The other address is where it can be reached from elsewhere, or at home if this one is that.
+    void use(const QString &address, const QString &token, const QString &other = {}, const QString &id = {});
     bool active() const { return !m_token.isEmpty(); }
     bool reached() const { return m_reached; }
     bool refused() const { return m_refused; } // another device put this one out
     const QString &address() const { return m_address; }
+    const QString &other() const { return m_other; }
+    const QString &id() const { return m_id; }
+    QString away() const { return m_state.value(u"away").toString(); } // over Tailscale
     const QString &token() const { return m_token; }
     QString name() const { return m_state.value(u"name").toString(); }
     QJsonObject sources() const { return m_state.value(u"sources").toObject(); }
@@ -42,15 +46,18 @@ public:
 signals:
     void found(const QString &address, const QString &name);
     void changed();
+    void moved(); // an address or the id is new
 
 private:
+    void tryOther();
+    void look(bool second);
     void take(const QJsonObject &state);
     QNetworkRequest request(const QString &base, const QString &path) const;
     static QString problemOf(class QNetworkReply *r, const QJsonObject &o);
     QNetworkAccessManager m_net;
     QUdpSocket m_udp;
     QTimer m_poll;
-    QString m_address, m_token;
+    QString m_address, m_token, m_other, m_id;
     QJsonObject m_state;
     QList<Recording> m_list;
     QList<Series> m_series;
