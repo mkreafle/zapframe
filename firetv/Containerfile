@@ -1,0 +1,2 @@
+FROM docker.io/library/eclipse-temurin:21-jdk
+RUN apt-get update -qq && apt-get install -y -qq unzip >/dev/null

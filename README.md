@@ -35,6 +35,12 @@ Artwork for the library entry is in [art/](art/).
 **First start:** enter the server address, username and password. The guide address is optional; when it
 is empty, Zapper asks the server for its guide.
 
+## Fire TV
+
+There is a version for Fire TV sticks with Fire OS 6 or newer, and it is worked entirely with the remote. It is a separate
+download, `zapper-firetv.apk`, in the [Fire TV release](https://github.com/mkreafle/zapper/releases/tag/firetv-1.0.0).
+How to install it and what the buttons do is in [firetv/README.md](firetv/README.md).
+
 ## M3U playlists
 
 Choose **M3U Playlist** on the sign-in screen, or **Add an M3U Playlist** in Settings, and enter its

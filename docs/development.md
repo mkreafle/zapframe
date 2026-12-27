@@ -15,6 +15,7 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 | `src/discord` | Shows what is on in Discord, over its local socket |
 | `src/desktop` | Windows and monitors on a normal desktop |
 | `src/gamepad` | Turns controller input into key events |
+| `firetv/` | The Fire TV app: separate Android code, with [its own notes](../firetv/README.md) |
 | `qml/` | The interface; colours and sizes are in `Theme.qml` |
 | `tests/` | Unit tests, also run by the Flatpak build |
 | `art/` | Steam library artwork and the script that draws it |

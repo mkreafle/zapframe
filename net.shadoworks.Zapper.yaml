@@ -125,4 +125,5 @@ modules:
           - dist
           - build.sh
           - art
+          - firetv
           - .git
