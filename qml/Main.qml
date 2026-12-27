@@ -24,6 +24,7 @@ Window {
 
     // A recording being watched instead of a channel.
     property string recordingId
+    onRecordingIdChanged: backend.setWatching(recordingId)
     property var playing: ({})
     readonly property bool hasPicture: currentId > 0 || recordingId !== ""
     function playRecording(id, fromStart) {

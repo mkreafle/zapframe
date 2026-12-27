@@ -360,7 +360,7 @@ void Player::load()
         m_goal = -1;
         m_atLive = false;
         emit placeChanged();
-        if (!command("zapper://file", "demuxer-lavf-format=mpegts,start=" + QByteArray::number(m_fileAt, 'f', 2)))
+        if (!command("zapper://file", QByteArray(m_shared->file["path"].toString().endsWith(u".ts") ? "demuxer-lavf-format=mpegts," : "") + "start=" + QByteArray::number(m_fileAt, 'f', 2)))
             streamLost();
         return;
     }

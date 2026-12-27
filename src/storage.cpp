@@ -1,4 +1,5 @@
 #include "storage.h"
+#include <unistd.h>
 #include <QDir>
 #include <QFile>
 #include <QStorageInfo>
@@ -19,6 +20,7 @@ public:
     qint64 read(qint64 at, char *to, qint64 most) override { return file.seek(at) ? file.read(to, most) : -1; }
     bool write(qint64 at, const char *from, qint64 size) override { return file.seek(at) && file.write(from, size) == size && file.flush(); }
     qint64 size() override { return file.size(); }
+    void settle() override { fsync(file.handle()); }
     QFile file;
 };
 

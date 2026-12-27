@@ -56,6 +56,8 @@ FocusScope {
         { key: "margin", kind: "choice", name: "Record Longer", options: ["Exact", "1 + 3", "2 + 5", "5 + 15"], at: backend.recordingsMargin,
             note: ["Records exactly the time in the guide. The end may be missing.", "Begins 1 minute early and ends 3 minutes late.", "Begins 2 minutes early and ends 5 minutes late.", "Begins 5 minutes early and ends 15 minutes late."][backend.recordingsMargin] },
         { key: "marks", kind: "switch", name: "Mark Commercials", on: backend.markCommercials, note: "Looks for commercial breaks after recording and saves where they are next to the video, for programs that can skip or cut them. The video itself isn't changed." },
+        { key: "convert", kind: "choice", name: "Convert Recordings", options: ["Off", "MP4"], at: backend.convertRecordings ? 1 : 0,
+            note: backend.convertRecordings ? "New recordings become MP4 files once they are finished, or MKV if the channel's format doesn't fit into MP4. Picture and sound stay the same." : "Recordings stay as the channel sent them, in TS files." },
         { key: "hide", kind: "action", name: "Hide Channels", note: "Leave out the channels you don't watch." + (backend.hiddenCount ? " " + backend.hiddenCount + " hidden now." : "") },
         { key: "refresh", kind: "action", name: backend.busy ? "Refreshing…" : "Refresh Channels and Guide", note: (backend.error || backend.guideStatus) + "\nVersion " + backend.version },
         { key: "account", kind: "action", name: backend.hasAccount ? "Change Server or Login" : "Add an IPTV Server", note: backend.hasAccount ? backend.account.user + " on " + backend.account.server : "Sign in to an Xtream Codes server." },
@@ -110,6 +112,7 @@ FocusScope {
         else if (key === "recshare") askRecordings()
         else if (key === "margin") backend.recordingsMargin = (backend.recordingsMargin + (by ?? 1) + 4) % 4
         else if (key === "marks") backend.markCommercials = !backend.markCommercials
+        else if (key === "convert") backend.convertRecordings = !backend.convertRecordings
         else if (key === "hide") { hiding = true; hideList.open(currentId) }
         else if (key === "refresh") { if (!backend.busy) backend.reload() }
         else if (key === "account") editAccount()

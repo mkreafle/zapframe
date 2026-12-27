@@ -19,6 +19,9 @@ struct Recording
     State state = Planned;
     QString problem;
     QString path; // in the library, without the extension
+    QString kind = QStringLiteral("ts"); // the extension
+    QString old; // extension of the file it was converted from, until that is deleted
+    bool convert = false; // still to be done
     QString temporary; // while it is running
     QString spare; // file on this device with what the storage couldn't take
     qint64 base = -1; // where that goes in the temporary file; -1 for its end
@@ -30,6 +33,7 @@ struct Recording
     int position = 0; // seconds, where somebody stopped watching it
 
     bool active() const { return state == Running || state == Finishing; }
+    QString video() const { return path + u'.' + kind; }
     QJsonObject toJson() const;
     static Recording fromJson(const QJsonObject &o);
 };

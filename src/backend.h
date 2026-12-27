@@ -67,6 +67,7 @@ class Backend : public QObject
     Q_PROPERTY(QString recorderCode READ recorderCode NOTIFY recordingsChanged) // to pair one more device
     Q_PROPERTY(QVariantList recorderDevices READ recorderDevices NOTIFY recordingsChanged) // id, name, you
     Q_PROPERTY(QString recorderFound READ recorderFound NOTIFY recorderFoundChanged) // an address on this network
+    Q_PROPERTY(bool convertRecordings READ convertRecordings WRITE setConvertRecordings NOTIFY preferencesChanged)
     Q_PROPERTY(bool markCommercials READ markCommercials WRITE setMarkCommercials NOTIFY preferencesChanged)
     Q_PROPERTY(int hiddenCount READ hiddenCount NOTIFY hiddenChanged)
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -111,7 +112,7 @@ public:
     void setRecordingsPlace(int v) { set("recordings/place", v); placeRecordings(); }
     QString recordingsFolder() const; // or the share's address
     int recordingsMargin() const { return qBound(0, m_settings.value("recordings/margin", 1).toInt(), 3); }
-    void setRecordingsMargin(int v) { set("recordings/margin", v); placeRecordings(); tellRecorder(); }
+    void setRecordingsMargin(int v) { set("recordings/margin", v); placeRecordings(); tellRecorder("margin", v); }
     bool hasRecorder() const { return m_remote.active(); }
     bool recorderReached() const { return m_remote.reached(); }
     QString recorderInfo() const;
@@ -121,7 +122,9 @@ public:
     QVariantList recorderDevices() const { return m_remote.devices(); }
     QString recorderFound() const { return m_recorderFound; }
     bool markCommercials() const { return m_settings.value("recordings/markCommercials", true).toBool(); }
-    void setMarkCommercials(bool v) { set("recordings/markCommercials", v); placeRecordings(); tellRecorder(); }
+    void setMarkCommercials(bool v) { set("recordings/markCommercials", v); placeRecordings(); tellRecorder("markCommercials", v); }
+    bool convertRecordings() const { return m_settings.value("recordings/convert", false).toBool(); }
+    void setConvertRecordings(bool v) { set("recordings/convert", v); placeRecordings(); tellRecorder("convert", v); }
     QString shareProblem() const { return m_shareProblem; }
     bool shareBusy() const { return m_shareBusy; }
     // which is "rewind" or "recordings"
@@ -181,6 +184,7 @@ public:
     Q_INVOKABLE QString recordingConflict(int id, double start) const; // in words, or empty
     Q_INVOKABLE QVariantMap recording(const QString &recording) const;
     Q_INVOKABLE QVariantMap recordingFile(const QString &recording) const; // address, user, password, path, growing; empty if there is none
+    Q_INVOKABLE void setWatching(const QString &recording) { m_watching = recording; } // empty for none
     Q_INVOKABLE void keepPosition(const QString &recording, double seconds);
     Q_INVOKABLE void markWatched(int id);
     Q_INVOKABLE int lastChannel() const { return m_recent.value(0); }
@@ -247,8 +251,11 @@ private:
     const Recording *findRecording(const QString &id) const;
     Remote::Done telling(); // shows the problem, if any
     QVariantMap describe(const Recording &r) const;
+    QString m_watching;
     void planRecordings();
-    void tellRecorder() { if (hasRecorder()) m_remote.post(QStringLiteral("/settings"), {{"margin", recordingsMargin()}, {"markCommercials", markCommercials()}}, telling()); }
+    // Several devices may share a recorder, so it only hears about what was changed here, and this device shows what it has.
+    void tellRecorder(const QString &key, const QJsonValue &v) { if (hasRecorder()) m_remote.post(QStringLiteral("/settings"), {{key, v}}, telling()); }
+    void takeRecorderSettings();
     Session::Stream stream(int id) const;
     Programme programmeAt(int id, qint64 start) const;
     void saveReminders();

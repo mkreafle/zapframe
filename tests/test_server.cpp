@@ -182,9 +182,9 @@ private slots:
             QTest::qWait(1500);
 
             // Watched while it is still being recorded
-            const QUrl url(address(s) + "/recordings/" + id + "/video");
+            const QUrl url(address(s) + "/recordings/" + id + "/video.ts");
             QVERIFY(!aside([&] { return openHttpFile(url, "nonsense"); }));
-            QVERIFY(!aside([&] { return openHttpFile(QUrl(address(s) + "/recordings/..%2f..%2fconfig/video"), token.toUtf8()); }));
+            QVERIFY(!aside([&] { return openHttpFile(QUrl(address(s) + "/recordings/..%2f..%2fconfig/video.ts"), token.toUtf8()); }));
             const auto f = aside([&] { return openHttpFile(url, token.toUtf8()); });
             QVERIFY(f);
             const qint64 before = aside([&] { return f->size(); });
@@ -218,6 +218,49 @@ private slots:
         QTRY_VERIFY(!f.exists());
         QCOMPARE(post(r, "/sources", {{"m3u", QJsonValue::Null}}), QString());
         QVERIFY(r.sources().isEmpty());
+    }
+
+    void converting() // what somebody watches keeps its file, the rest gets a new one
+    {
+        const QString d = fresh();
+        QJsonArray plan;
+        for (const QString &n : {QStringLiteral("a"), QStringLiteral("b")}) {
+            QDir().mkpath(d + "/tv/Movies/" + n);
+            QProcess p;
+            p.start("ffmpeg", {"-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x120:r=25:d=6", "-c:v", "mpeg2video", "-f", "mpegts", d + "/tv/Movies/" + n + '/' + n + ".ts"});
+            if (!p.waitForFinished(20000) || p.exitCode())
+                QSKIP("needs ffmpeg");
+            Recording r;
+            r.id = n; r.state = Recording::Done; r.path = "Movies/" + n + '/' + n; r.scanned = r.convert = true;
+            plan << r.toJson();
+        }
+        QDir().mkpath(d + "/config");
+        QFile f(d + "/config/recordings.json");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(QJsonObject{{"recordings", plan}}).toJson());
+        f.close();
+        Server s(d + "/config", d + "/tv");
+        QVERIFY(s.listen(0, QHostAddress::LocalHost));
+        Remote r;
+        r.setClose(true);
+        const QString token = pair(r, s, s.code());
+        r.use(address(s), token);
+        const auto open = [&](const QString &file) { return aside([&] { return openHttpFile(QUrl(address(s) + "/recordings/" + file), token.toUtf8()); }); };
+        QVERIFY(open("a/video.ts"));
+        QVERIFY(!open("a/video.mkv"));
+        QCOMPARE(post(r, "/settings", {{"margin", 2}}), QString());
+        QVERIFY(!r.setting("convert").toBool(true)); // off unless somebody wants it
+        QCOMPARE(post(r, "/settings", {{"convert", true}}), QString());
+        QCOMPARE(r.setting("margin").toInt(), 2);
+        QTRY_COMPARE_WITH_TIMEOUT(r.find("b")->kind, "mkv", 15000);
+        QTRY_VERIFY(!QFile::exists(d + "/tv/Movies/b/b.ts"));
+        QVERIFY(!open("b/video.ts"));
+        const auto made = open("b/video.mkv");
+        QVERIFY(made);
+        QCOMPARE(aside([&] { return made->size(); }), QFileInfo(d + "/tv/Movies/b/b.mkv").size());
+        QTest::qWait(1500);
+        QCOMPARE(r.find("a")->kind, "ts");
+        QVERIFY(QFile::exists(d + "/tv/Movies/a/a.ts"));
     }
 
     void nonsense() // whatever arrives, it stays up

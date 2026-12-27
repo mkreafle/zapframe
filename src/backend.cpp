@@ -19,6 +19,7 @@ Backend::Backend(QObject *parent)
     placeRecordings();
     connect(&m_recorder, &Recorder::changed, this, &Backend::recordingsChanged);
     connect(&m_remote, &Remote::changed, this, &Backend::recordingsChanged);
+    connect(&m_remote, &Remote::changed, this, &Backend::takeRecorderSettings);
     connect(&m_remote, &Remote::found, this, [this](const QString &address) {
         if (std::exchange(m_recorderFound, address) != address)
             emit recorderFoundChanged();
@@ -786,7 +787,26 @@ void Backend::placeRecordings()
     const QVariantMap s = recordingsPlace() == 2 ? share("recordings") : QVariantMap{};
     const auto m = Recorder::margins(recordingsMargin());
     m_recorder.setSettings({recordingsFolder(), s.value("user").toString(), s.value("password").toString(),
-                            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/unsaved-recordings", m.first, m.second, markCommercials()});
+                            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/unsaved-recordings", m.first, m.second, markCommercials(), 20000, convertRecordings()});
+}
+
+void Backend::takeRecorderSettings()
+{
+    if (!hasRecorder())
+        return;
+    bool news = false;
+    const QVariantMap mine{{"margin", recordingsMargin()}, {"markCommercials", markCommercials()}, {"convert", convertRecordings()}};
+    for (auto it = mine.begin(); it != mine.end(); ++it) {
+        QVariant theirs = m_remote.setting(it.key()).toVariant();
+        if (!theirs.convert(it->metaType()) || theirs == *it) // one from before the setting doesn't say
+            continue;
+        m_settings.setValue("recordings/" + it.key(), theirs);
+        news = true;
+    }
+    if (news) {
+        placeRecordings();
+        emit preferencesChanged();
+    }
 }
 
 Session::Stream Backend::stream(int id) const
@@ -1055,7 +1075,7 @@ QVariantMap Backend::recordingFile(const QString &id) const
     if (const Recording *r = m_remote.find(id)) {
         if (r->state == Recording::Planned || r->state == Recording::Failed)
             return {};
-        return {{"address", m_remote.address()}, {"user", ""}, {"password", m_remote.token()}, {"path", QString("recordings/" + id + "/video")}, {"growing", r->state == Recording::Running}};
+        return {{"address", m_remote.address()}, {"user", ""}, {"password", m_remote.token()}, {"path", QString("recordings/" + id + "/video." + r->kind)}, {"growing", r->state == Recording::Running}};
     }
     const Recording *r = m_recorder.find(id);
     if (!r || r->state == Recording::Planned)
@@ -1063,7 +1083,7 @@ QVariantMap Backend::recordingFile(const QString &id) const
     const auto &s = m_recorder.settings();
     if (!r->spare.isEmpty() && r->base <= 0) // on this device until the library is back
         return {{"address", QFileInfo(r->spare).path()}, {"user", ""}, {"password", ""}, {"path", QFileInfo(r->spare).fileName()}, {"growing", r->state == Recording::Running}};
-    const QString path = r->state == Recording::Done ? r->path + ".ts" : r->temporary;
+    const QString path = r->state == Recording::Done ? r->video() : r->temporary;
     if (path.isEmpty() || r->state == Recording::Failed)
         return {};
     return {{"address", s.address}, {"user", s.user}, {"password", s.password}, {"path", path}, {"growing", r->state == Recording::Running}};

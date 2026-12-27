@@ -108,6 +108,16 @@ files. Jellyfin needs a plugin to make use of `.edl` files.
 be some seconds off or miss a break, so check them before you let a program cut anything. **Settings > Mark Commercials**
 turns this off.
 
+**Convert Recordings** (Settings, off at first) turns new recordings into MP4 files once they are finished. Channels whose format
+doesn't fit into MP4, such as MPEG-2 video from an antenna, become MKV files. Picture and sound are copied as they are, so nothing gets
+worse, it takes seconds to minutes, and the file is about the same size. The original is deleted only after the new file is complete
+and has been checked. The commercial marks, description and pictures stay valid. A few things to know:
+
+- It needs room for a second copy of the recording, plus 1 GB, while it works.
+- A recording that somebody is watching is converted later.
+- A recording stays a TS file if the format of its picture or sound changes in the middle, which only TS can hold.
+- Recordings from before you turned it on stay as they are.
+
 While it records, the video is in the hidden folder `.zapper-recording`. Leave that alone; it is moved to its place at the end.
 
 ## Settings

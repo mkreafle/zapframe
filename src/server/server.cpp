@@ -40,6 +40,8 @@ Server::Server(const QString &config, const QString &recordings, QObject *parent
     m_devices = o.value(u"devices").toObject();
     m_margin = qBound(0, o.value(u"margin").toInt(1), 3);
     m_marks = o.value(u"markCommercials").toBool(true);
+    m_convert = o.value(u"convert").toBool();
+    m_recorder.setWatched([this](const QString &id) { return now() - m_watched.value(id) < 600; });
     apply();
     const QJsonObject sources = o.value(u"sources").toObject();
     for (auto it = sources.begin(); it != sources.end(); ++it)
@@ -85,14 +87,14 @@ void Server::save()
     if (!f.open(QIODevice::WriteOnly))
         return qWarning("The settings folder can't be written to.");
     f.setPermissions(QFile::ReadOwner | QFile::WriteOwner); // holds the logins
-    f.write(QJsonDocument(QJsonObject{{"id", m_id}, {"name", m_name}, {"devices", m_devices}, {"margin", m_margin}, {"markCommercials", m_marks}, {"sources", sources}}).toJson());
+    f.write(QJsonDocument(QJsonObject{{"id", m_id}, {"name", m_name}, {"devices", m_devices}, {"margin", m_margin}, {"markCommercials", m_marks}, {"convert", m_convert}, {"sources", sources}}).toJson());
     f.commit();
 }
 
 void Server::apply()
 {
     const auto m = Recorder::margins(m_margin);
-    m_recorder.setSettings({m_folder, {}, {}, m_config + "/unsaved-recordings", m.first, m.second, m_marks});
+    m_recorder.setSettings({m_folder, {}, {}, m_config + "/unsaved-recordings", m.first, m.second, m_marks, 20000, m_convert});
 }
 
 void Server::newCode()
@@ -152,7 +154,7 @@ QJsonObject Server::state() const
     for (auto it = m_devices.begin(); it != m_devices.end(); ++it)
         devices << QJsonObject{{"id", it.key().left(12)}, {"name", it->toString()}, {"you", it.key() == m_asking}};
     return {{"id", m_id}, {"name", m_name}, {"version", APP_VERSION}, {"away", away()}, {"code", m_code}, {"devices", devices}, {"recordings", recordings}, {"series", series}, {"sources", sources},
-            {"margin", m_margin}, {"markCommercials", m_marks}, {"free", QStorageInfo(m_folder).bytesAvailable()}, {"now", now()}};
+            {"margin", m_margin}, {"markCommercials", m_marks}, {"convert", m_convert}, {"free", QStorageInfo(m_folder).bytesAvailable()}, {"now", now()}};
 }
 
 Server::Reply Server::pair(const QJsonObject &o)
@@ -255,6 +257,7 @@ Server::Reply Server::answer(const Request &q, const QHostAddress &)
     else if (q.path == "/settings") {
         m_margin = qBound(0, o.value(u"margin").toInt(m_margin), 3);
         m_marks = o.value(u"markCommercials").toBool(m_marks);
+        m_convert = o.value(u"convert").toBool(m_convert);
         apply();
         save();
     } else if (q.path == "/unpair") {
@@ -368,18 +371,23 @@ void Server::handle(Connection *c)
         q.body = c->in.mid(end + 4, length);
         c->in.remove(0, end + 4 + length);
 
-        // /recordings/ID/video and .../image
+        // /recordings/ID/video.ts. With the kind in it, nobody goes on reading in a converted file where the old one was.
         const QList<QByteArray> parts = q.path.split('/');
-        if (parts.size() == 4 && parts[1] == "recordings" && parts[3] == "video" && known(q.token) && q.method != "POST") {
+        if (parts.size() == 4 && parts[1] == "recordings" && parts[3].startsWith("video.") && known(q.token) && q.method != "POST") {
             const Recording *r = m_recorder.find(QString::fromLatin1(parts[2]));
             QString path;
+            const QByteArray kind = parts[3].mid(6);
+            if (r && kind != r->kind.toLatin1())
+                r = nullptr;
+            if (r)
+                m_watched[r->id] = now();
             if (r && r->state == Recording::Done)
-                path = m_folder + u'/' + r->path + u".ts";
+                path = m_folder + u'/' + r->video();
             else if (r && !r->spare.isEmpty() && r->base <= 0)
                 path = r->spare;
             else if (r && !r->temporary.isEmpty() && r->state != Recording::Failed)
                 path = m_folder + u'/' + r->temporary;
-            sendFile(c, q, path, "video/mp2t");
+            sendFile(c, q, path, kind == "mp4" ? "video/mp4" : kind == "mkv" ? "video/x-matroska" : "video/mp2t", r ? r->id : QString());
             continue;
         }
         Reply a = answer(q, c->socket->peerAddress());
@@ -394,7 +402,7 @@ void Server::handle(Connection *c)
 }
 
 // The disk may belong to another computer and take its time, so reading happens elsewhere.
-void Server::sendFile(Connection *c, const Request &q, const QString &path, const QByteArray &type)
+void Server::sendFile(Connection *c, const Request &q, const QString &path, const QByteArray &type, const QString &id)
 {
     c->busy = true;
     const auto finish = [this, c] {
@@ -452,10 +460,11 @@ void Server::sendFile(Connection *c, const Request &q, const QString &path, cons
                 return finish();
             }
             QtConcurrent::run([f = c->file, at = c->at, n = qMin<qint64>(1 << 20, c->end - c->at)] { return f->seek(at) ? f->read(n) : QByteArray(); })
-                .then(c, [=](const QByteArray &data) {
+                .then(c, [=, this](const QByteArray &data) {
                     if (data.isEmpty())
                         return c->socket->abort(); // shorter than promised
                     c->at += data.size();
+                    m_watched[id] = now();
                     c->socket->write(data);
                     c->idle.start();
                     const auto next = [=] { if (const auto f = again.lock()) (*f)(); };

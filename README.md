@@ -102,7 +102,8 @@ running. There are two ways to record:
   [away from home with Tailscale](docs/recorder.md#away-from-home-with-tailscale) too.
 
 Recordings are sorted into `Movies` and `Shows` folders with descriptions and pictures, so Jellyfin, Plex and Kodi can use them
-as they are. Commercial breaks are looked for afterwards and marked in files next to the video, which isn't changed itself. See
+as they are. Commercial breaks are looked for afterwards and marked in files next to the video, which isn't changed itself. If you like, finished recordings
+become MP4 files (Settings > Convert Recordings). See
 [the recorder's guide](docs/recorder.md#files) for the files.
 
 **Settings > Record Longer** starts earlier and ends later than the guide says, for programmes that overrun.

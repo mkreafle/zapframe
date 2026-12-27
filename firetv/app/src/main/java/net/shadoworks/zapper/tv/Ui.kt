@@ -176,7 +176,7 @@ class Ui(context: Context, private val store: Store, private val tv: Tv, private
     }
     private fun tune(id: Int, delay: Long) { if (store.find(id) == null) return; leaveFilm(); wanted = 0; slept = false; steering = false; current = id; pending = true; flash(); main.removeCallbacks(open); main.postDelayed(open, delay) }
     fun watch(id: Int) { if (id != current || !tv.active) tune(id, 0); show("watch") }
-    fun resume() { val f = film; if (f != null) tv.playFile(recorder.video(f.id), recorder.token, filmAt, f.state == Recording.State.RUNNING) else if (current != 0) tune(current, 0) }
+    fun resume() { val f = film; if (f != null) tv.playFile(recorder.video(f), recorder.token, filmAt, f.state == Recording.State.RUNNING) else if (current != 0) tune(current, 0) }
     private var filmAt = 0L
     fun away(gone: Boolean) { if (gone) { savePlace(); recorder.stop() } else recorder.start() }
 
@@ -185,7 +185,7 @@ class Ui(context: Context, private val store: Store, private val tv: Tv, private
     private fun play(r: Recording, fromStart: Boolean) {
         main.removeCallbacks(open); pending = false; leaveFilm(); wanted = 0; slept = false; current = 0
         film = r; tv.matchFilm = store.matchFilm
-        tv.playFile(recorder.video(r.id), recorder.token, if (fromStart) 0 else r.position * 1000L, r.state == Recording.State.RUNNING); show("watch")
+        tv.playFile(recorder.video(r), recorder.token, if (fromStart) 0 else r.position * 1000L, r.state == Recording.State.RUNNING); show("watch")
     }
     private fun savePlace() {
         val f = film ?: return; if (!tv.recorded) return
@@ -631,7 +631,9 @@ class Ui(context: Context, private val store: Store, private val tv: Tv, private
         add(Item("Rewind Space", listOf("The last minute or so can be played again. Uses memory only.", "Once you pause or rewind, everything from then on is kept on this device, for up to a few hours, until you change channel.",
             "Everything is kept on this device from the moment you tune in. This wears its storage out faster.")[store.rewind.coerceIn(0, 2)] + " Applies from the next channel change.", listOf("Memory", "When Paused", "Always")[store.rewind.coerceIn(0, 2)]) { store.rewind = (store.rewind + it).mod(3); tv.rewind = Tv.Rewind.entries[store.rewind] })
         if (recorder.active) add(Item("Recorder", recorder.info + "\nIt records everything you choose, also while this device is off.") { setUpRecorder() })
-        else add(Item("Add a Recorder", "Zapper Recorder runs on a server, such as Unraid, and records while your devices are off." + if (recorder.found.isEmpty()) "" else "\nThere is one at ${Recordings.host(recorder.found)}.") { setUpRecorder() })
+        if (recorder.active && recorder.reached) add(Item("Convert Recordings", if (recorder.state.convert) "New recordings become MP4 files once they are finished, or MKV if the channel's format doesn't fit into MP4. Picture and sound stay the same."
+            else "Recordings stay as the channel sent them, in TS files.", if (recorder.state.convert) "MP4" else "Off") { recorder.post("/settings", JSONObject().put("convert", !recorder.state.convert), ::tell) })
+        if (!recorder.active) add(Item("Add a Recorder", "Zapper Recorder runs on a server, such as Unraid, and records while your devices are off." + if (recorder.found.isEmpty()) "" else "\nThere is one at ${Recordings.host(recorder.found)}.") { setUpRecorder() })
         if (store.source == "iptv") add(Item("Stream Format", "MPEG-TS starts faster. The other one is tried automatically if a channel keeps failing. Applies from the next channel change.", if (store.format == "ts") "MPEG-TS" else "HLS") { store.format = if (store.format == "ts") "m3u8" else "ts" })
         if (store.channels.isNotEmpty()) add(Item("Hide Channels", "Leave out the channels you don't watch." + if (store.hidden.isEmpty()) "" else " ${store.channels.size - store.shown.size} hidden now.") {
             hiding = true; hideRow = store.channels.indexOfFirst { it.id == current }.coerceAtLeast(0)

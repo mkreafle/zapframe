@@ -23,7 +23,7 @@ class Recording(o: JSONObject) {
     val state = State.entries.getOrElse(o.optInt("state")) { State.FAILED }
     val problem: String = o.optString("problem"); val series: String = o.optString("series")
     val size = o.optLong("size"); val seconds = maxOf(0, o.optLong("ended") - o.optLong("began")).let { if (o.optLong("began") > 0 && o.optLong("ended") > 0) it else 0 }
-    val position = o.optInt("position")
+    val position = o.optInt("position"); val kind: String = o.optString("kind").ifEmpty { "ts" }
     /** Commercials, from and to in seconds. */
     val breaks: List<Pair<Float, Float>> = o.optJSONArray("breaks").let { a -> if (a == null) emptyList() else (0 until a.length() / 2).map { a.optDouble(it * 2).toFloat() to a.optDouble(it * 2 + 1).toFloat() } }
     val open get() = state == State.PLANNED || state == State.RUNNING
@@ -40,7 +40,7 @@ object Recordings {
         private fun <T> all(a: JSONArray?, make: (JSONObject) -> T) = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map(make)
         val id: String = o.optString("id"); val away = address(o.optString("away")) // over Tailscale
         val name: String = o.optString("name"); val code: String = o.optString("code"); val free = o.optLong("free", -1)
-        val margin = o.optInt("margin"); val marks = o.optBoolean("markCommercials", true)
+        val margin = o.optInt("margin"); val marks = o.optBoolean("markCommercials", true); val convert = o.optBoolean("convert")
         val list = all(o.optJSONArray("recordings"), ::Recording); val series = all(o.optJSONArray("series"), ::Series)
         val devices = all(o.optJSONArray("devices")) { Device(it.optString("id"), it.optString("name").ifEmpty { "Unnamed device" }, it.optBoolean("you")) }
     }
@@ -95,7 +95,7 @@ class Recorder(private val store: Store) {
     fun on(source: String, channel: Int) = state.list.firstOrNull { it.source == source && it.channel == channel && it.state == Recording.State.RUNNING }
     fun at(source: String, channel: Int, start: Long) = state.list.firstOrNull { it.source == source && it.channel == channel && it.programme.start == start && it.open }
     fun series(source: String, channel: Int, title: String) = state.series.firstOrNull { it.source == source && it.channel == channel && it.title.equals(title, true) }
-    fun video(id: String) = "$address/recordings/$id/video"
+    fun video(r: Recording) = "$address/recordings/${r.id}/video.${r.kind}"
 
     private val poll = object : Runnable { override fun run() { main.removeCallbacks(this); if (active) { refresh(); main.postDelayed(this, if (close) 5000 else 60000) } } }
     fun start() = poll.run()

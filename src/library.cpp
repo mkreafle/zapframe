@@ -13,13 +13,15 @@ QJsonObject Recording::toJson() const
         {"start", p.start}, {"stop", p.stop}, {"title", p.title}, {"subtitle", p.subtitle}, {"desc", p.desc}, {"episode", p.episode},
         {"categories", QJsonArray::fromStringList(p.categories)}, {"directors", QJsonArray::fromStringList(p.directors)}, {"actors", QJsonArray::fromStringList(p.actors)},
         {"image", p.image}, {"poster", p.poster}, {"date", p.date}, {"programme", p.id}, {"rating", p.rating}, {"new", p.fresh},
-        {"series", series}, {"state", int(state)}, {"problem", problem}, {"path", path}, {"temporary", temporary}, {"spare", spare}, {"base", base}, {"size", size},
+        {"series", series}, {"state", int(state)}, {"problem", problem}, {"path", path}, {"kind", kind == u"ts" ? QString() : kind}, {"old", old}, {"temporary", temporary}, {"spare", spare}, {"base", base}, {"size", size},
         {"began", began}, {"ended", ended}, {"finished", finished}, {"position", position}};
     QJsonArray marks;
     for (const auto &[from, to] : breaks)
         marks << from << to;
     if (scanned)
         o["breaks"] = marks;
+    if (convert)
+        o["convert"] = true;
     for (auto it = o.begin(); it != o.end();) // keeps the file small
         it = it->isString() && it->toString().isEmpty() ? o.erase(it) : std::next(it);
     return o;
@@ -38,9 +40,14 @@ Recording Recording::fromJson(const QJsonObject &o)
     p.categories = l("categories"); p.directors = l("directors"); p.actors = l("actors");
     p.image = s("image"); p.poster = s("poster"); p.date = s("date"); p.id = s("programme"); p.rating = s("rating"); p.fresh = o.value(u"new").toBool();
     r.series = s("series"); r.state = State(qBound(0, o.value(u"state").toInt(), int(Failed))); r.problem = s("problem");
-    r.path = s("path"); r.temporary = s("temporary"); r.spare = s("spare"); r.base = o.value(u"base").toInteger(-1); r.size = o.value(u"size").toInteger();
+    r.path = s("path"); r.kind = s("kind"); r.old = s("old"); r.convert = o.value(u"convert").toBool(); r.temporary = s("temporary"); r.spare = s("spare"); r.base = o.value(u"base").toInteger(-1); r.size = o.value(u"size").toInteger();
     r.began = o.value(u"began").toInteger(); r.ended = o.value(u"ended").toInteger(); r.finished = o.value(u"finished").toInteger(); r.position = o.value(u"position").toInt();
     r.scanned = o.contains(u"breaks");
+    // They become part of a path.
+    if (r.kind != u"mp4" && r.kind != u"mkv")
+        r.kind = QStringLiteral("ts");
+    if (r.old != u"ts" || r.kind == u"ts")
+        r.old.clear();
     const QJsonArray marks = o.value(u"breaks").toArray();
     for (qsizetype i = 0; i + 1 < marks.size(); i += 2)
         r.breaks << qMakePair(marks[i].toDouble(), marks[i + 1].toDouble());

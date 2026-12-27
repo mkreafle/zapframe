@@ -27,7 +27,7 @@ private:
     Reply pair(const QJsonObject &o);
     Reply setSources(const QJsonObject &o);
     Reply record(const QJsonObject &o);
-    void sendFile(Connection *c, const Request &q, const QString &path, const QByteArray &type);
+    void sendFile(Connection *c, const Request &q, const QString &path, const QByteArray &type, const QString &id);
     QJsonObject state() const;
     QString away() const; // its address over Tailscale, for when a device has left home; empty if there is none
     QByteArray page() const;
@@ -43,7 +43,8 @@ private:
     qint64 m_lockedUntil = 0;
     QJsonObject m_devices; // hash of the token -> name
     int m_margin = 1;
-    bool m_marks = true;
+    bool m_marks = true, m_convert = false;
+    QHash<QString, qint64> m_watched; // recording -> when somebody last read it
     std::map<QString, std::unique_ptr<Source>> m_sources;
     Recorder m_recorder;
     QTcpServer m_tcp;

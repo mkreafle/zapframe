@@ -1,4 +1,5 @@
 #include "hdhr.h"
+#include "convert.h"
 #include "recorder.h"
 #include "station.h"
 #include "storage.h"
@@ -270,6 +271,101 @@ private slots:
         QVERIFY(qAbs(rec.find("x")->breaks[0].second - 91.2) < 0.5); // three times 30.4
         QCOMPARE(files(d + "/library"), (QStringList{"Movies/X/X.edl", "Movies/X/X.ts", "Movies/X/X.txt"}));
         QVERIFY(Recording::fromJson(rec.find("x")->toJson()).scanned);
+    }
+
+    // One second is enough to tell; the sound says where it belongs.
+    static bool make(const QString &to, const QStringList &codecs, const QString &size = "160x120", double from = 0)
+    {
+        QProcess p;
+        p.start("ffmpeg", QStringList{"-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=" + size + ":r=25:d=8", "-f", "lavfi", "-i", "sine=r=48000:d=8"} + codecs
+                              + QStringList{"-output_ts_offset", QString::number(from), "-f", "mpegts", to});
+        return p.waitForFinished(20000) && !p.exitCode() && QFile(to).size() > 0;
+    }
+    static QByteArray ffmpeg(const QStringList &args)
+    {
+        QProcess p;
+        p.start("ffmpeg", QStringList{"-v", "error"} + args);
+        return p.waitForFinished(20000) && !p.exitCode() ? p.readAllStandardOutput() : QByteArray();
+    }
+    void converting_data()
+    {
+        QTest::addColumn<QStringList>("codecs");
+        QTest::addColumn<QString>("kind");
+        QTest::newRow("mp4") << QStringList{"-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-g", "25", "-pix_fmt", "yuv420p", "-c:a", "aac"} << "mp4";
+        QTest::newRow("mkv") << QStringList{"-c:v", "mpeg2video", "-c:a", "ac3"} << "mkv";
+    }
+    void converting()
+    {
+        QFETCH(QStringList, codecs);
+        QFETCH(QString, kind);
+        const QString d = fresh(), x = d + "/library/Movies/X/X";
+        QDir().mkpath(d + "/library/Movies/X");
+        if (!make(x + ".ts", codecs, "160x120", 5000))
+            QSKIP("needs ffmpeg with x264");
+        const QByteArray pictures = ffmpeg({"-i", x + ".ts", "-map", "0:v", "-f", "rawvideo", "-fps_mode", "passthrough", "-"});
+        QVERIFY(pictures.size() > 1000000);
+        Recording r;
+        r.id = "x"; r.state = Recording::Done; r.path = "Movies/X/X"; r.programme.title = "X"; r.scanned = true; r.convert = true;
+        Recording kept = r;
+        kept.id = "y"; kept.convert = false; // from before it was switched on
+        QFile f(d + "/plan.json");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(QJsonObject{{"recordings", QJsonArray{r.toJson(), kept.toJson()}}}).toJson());
+        f.close();
+        Recorder rec(d + "/plan.json");
+        bool watched = true;
+        rec.setWatched([&](const QString &) { return watched; });
+        auto set = settings(d);
+        rec.setSettings(set);
+        QTest::qWait(1500);
+        QCOMPARE(files(d + "/library"), QStringList{"Movies/X/X.ts"}); // off
+        set.convert = true;
+        rec.setSettings(set);
+        QTest::qWait(1500);
+        QCOMPARE(files(d + "/library"), QStringList{"Movies/X/X.ts"}); // somebody is watching
+        watched = false;
+        QTRY_COMPARE_WITH_TIMEOUT(files(d + "/library"), QStringList{"Movies/X/X." + kind}, 15000);
+        QTRY_VERIFY(rec.find("x")->old.isEmpty());
+        QCOMPARE(rec.find("x")->video(), "Movies/X/X." + kind);
+        QCOMPARE(rec.find("x")->size, QFileInfo(x + '.' + kind).size());
+        QCOMPARE(rec.find("y")->kind, "ts");
+        QCOMPARE(Recording::fromJson(rec.find("x")->toJson()).kind, kind);
+        // The same pictures, and times from zero
+        QCOMPARE(ffmpeg({"-i", x + '.' + kind, "-map", "0:v", "-f", "rawvideo", "-fps_mode", "passthrough", "-"}), pictures);
+        const auto file = Storage::open(d + "/library", {}, {})->open("Movies/X/X." + kind, Storage::Read);
+        const std::atomic_bool stop = false;
+        const auto scan = AdBreaks::scan(*file, stop);
+        QVERIFY(scan.ok);
+        QVERIFY(qAbs(scan.length - 8) < 0.2);
+    }
+
+    void convertingChanges() // of the format in the middle, which only the original can hold
+    {
+        const QString d = fresh();
+        const QStringList c{"-c:v", "libx264", "-preset", "ultrafast", "-g", "25", "-pix_fmt", "yuv420p", "-c:a", "aac"};
+        if (!make(d + "/a.ts", c) || !make(d + "/b.ts", c, "320x240"))
+            QSKIP("needs ffmpeg with x264");
+        const auto join = [&](const QString &second, const QString &to) {
+            QFile a(d + "/a.ts"), b(d + second), out(d + to);
+            QVERIFY(a.open(QIODevice::ReadOnly) && b.open(QIODevice::ReadOnly) && out.open(QIODevice::WriteOnly));
+            out.write(a.readAll() + b.readAll());
+        };
+        join("/b.ts", "/changed.ts");
+        join("/a.ts", "/again.ts"); // the clock starts over
+        const auto storage = Storage::open(d, {}, {});
+        const auto run = [&](const QString &name, const std::atomic_bool &stop) {
+            const auto from = storage->open(name, Storage::Read);
+            return Convert::run(*from, [&](const QString &kind) { return std::shared_ptr<StorageFile>(storage->open("out." + kind, Storage::Write)); }, stop);
+        };
+        QCOMPARE(run("changed.ts", false).state, Convert::Result::Unfit);
+        QCOMPARE(run("a.ts", true).state, Convert::Result::Stopped);
+        const auto twice = run("again.ts", false);
+        QCOMPARE(twice.state, Convert::Result::Done);
+        QCOMPARE(twice.pictures, 400);
+        QVERIFY(qAbs(twice.length - 16) < 0.3);
+        QVERIFY(Convert::check(*storage->open("out.mp4", Storage::Read), twice));
+        QVERIFY(QFile::resize(d + "/out.mp4", QFileInfo(d + "/out.mp4").size() / 2));
+        QVERIFY(!Convert::check(*storage->open("out.mp4", Storage::Read), twice));
     }
 
     void series()

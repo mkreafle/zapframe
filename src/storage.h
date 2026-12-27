@@ -11,6 +11,7 @@ public:
     virtual qint64 read(qint64 at, char *to, qint64 most) = 0; // bytes read, 0 at the end, -1 on error
     virtual qint64 size() = 0; // -1 on error
     virtual bool write(qint64 at, const char *from, qint64 size) = 0;
+    virtual void settle() {} // returns once a power cut can't take what was written
 };
 
 class Storage

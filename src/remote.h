@@ -29,6 +29,7 @@ public:
     const QString &token() const { return m_token; }
     QString name() const { return m_state.value(u"name").toString(); }
     QJsonObject sources() const { return m_state.value(u"sources").toObject(); }
+    QJsonValue setting(const QString &key) const { return m_state.value(key); }
     QString code() const { return m_state.value(u"code").toString(); } // to pair one more device
     QVariantList devices() const { return m_state.value(u"devices").toArray().toVariantList(); }
     qint64 freeSpace() const { return m_state.value(u"free").toInteger(-1); }

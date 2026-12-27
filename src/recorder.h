@@ -29,11 +29,14 @@ public:
         int before = 60, after = 180; // seconds recorded around the programme
         bool markBreaks = true; // look for commercials afterwards
         int patience = 20000; // ms to wait for the library before going to the spare folder
+        bool convert = false; // to mp4, or mkv where that doesn't fit; for what is recorded from then on
     };
     static std::pair<int, int> margins(int choice); // seconds before and after, for the choices 0 to 3
     explicit Recorder(const QString &file, QObject *parent = nullptr); // the plan is kept in this file
     ~Recorder() override;
     void setSettings(const Settings &s);
+    // Tells whether somebody is watching a recording. Its file isn't exchanged meanwhile.
+    void setWatched(std::function<bool(const QString &id)> f) { m_watched = std::move(f); }
     const Settings &settings() const { return m_settings; }
 
     const QList<Recording> &recordings() const { return m_list; } // by start
@@ -80,5 +83,7 @@ private:
     QHash<QString, std::shared_ptr<Job>> m_jobs;
     QTimer m_tick, m_save;
     std::unique_ptr<Scan> m_scan;
+    std::function<bool(const QString &)> m_watched;
+    QHash<QString, int> m_misses; // failed conversions
     qint64 m_retryAt = 0, m_scanAt = 0;
 };

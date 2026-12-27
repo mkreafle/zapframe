@@ -351,7 +351,7 @@ Result scan(StorageFile &file, const std::atomic_bool &stop)
         av_freep(&io->buffer);
         avio_context_free(&io);
     });
-    if (avformat_open_input(&f, nullptr, av_find_input_format("mpegts"), nullptr) < 0) // frees f if it fails
+    if (avformat_open_input(&f, nullptr, nullptr, nullptr) < 0) // frees f if it fails
         return out;
     if (avformat_find_stream_info(f, nullptr) < 0)
         return out;
@@ -374,7 +374,8 @@ Result scan(StorageFile &file, const std::atomic_bool &stop)
     };
     // Both streams have to be on one clock, or their gaps wouldn't meet.
     Clock clock;
-    double first = -1, offset = 0;
+    // A converted recording keeps the times of the broadcast's beginning, also if its first picture comes later.
+    double first = qstrcmp(f->iformat->name, "mpegts") ? 0 : -1, offset = 0;
     std::unique_ptr<AVPacket, void (*)(AVPacket *)> p(av_packet_alloc(), [](AVPacket *x) { av_packet_free(&x); });
     std::unique_ptr<AVFrame, void (*)(AVFrame *)> frame(av_frame_alloc(), [](AVFrame *x) { av_frame_free(&x); });
     bool pictures = false;

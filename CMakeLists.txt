@@ -34,7 +34,7 @@ qt_standard_project_setup(REQUIRES 6.6)
 qt_add_library(zappercore STATIC
     src/epg.cpp src/epg.h src/channelmodel.cpp src/channelmodel.h src/reminders.cpp src/reminders.h src/xtream.cpp src/xtream.h src/hdhr.cpp src/hdhr.h src/m3u.cpp src/m3u.h
     src/discord.cpp src/discord.h src/storage.cpp src/storage.h src/tape.cpp src/tape.h src/feed.cpp src/feed.h
-    src/session.cpp src/session.h src/library.cpp src/library.h src/recorder.cpp src/recorder.h src/adbreaks.cpp src/adbreaks.h
+    src/session.cpp src/session.h src/library.cpp src/library.h src/recorder.cpp src/recorder.h src/adbreaks.cpp src/adbreaks.h src/convert.cpp src/convert.h
     src/remote.cpp src/remote.h src/httpfile.cpp src/httpfile.h)
 target_link_libraries(zappercore PUBLIC Qt6::Core Qt6::Network PRIVATE PkgConfig::SMB2 PkgConfig::ZLIB PkgConfig::AV)
 target_include_directories(zappercore PUBLIC src)
@@ -82,6 +82,8 @@ qt_add_executable(test_recorder tests/test_recorder.cpp)
 target_link_libraries(test_recorder PRIVATE zappercore Qt6::Test)
 qt_add_executable(scan EXCLUDE_FROM_ALL tests/scan.cpp)
 target_link_libraries(scan PRIVATE zappercore)
+qt_add_executable(convert EXCLUDE_FROM_ALL tests/convert.cpp)
+target_link_libraries(convert PRIVATE zappercore)
 add_test(NAME recorder COMMAND test_recorder)
 if(ZAPPER_RECORDER)
 qt_add_executable(test_server tests/test_server.cpp)

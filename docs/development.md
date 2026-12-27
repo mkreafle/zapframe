@@ -14,6 +14,7 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 | `src/storage`, `src/httpfile` | Files on this device, on SMB shares and on the recorder |
 | `src/recorder`, `src/library` | Schedule, recording, and the folders and descriptions for media servers |
 | `src/adbreaks` | Finds commercial breaks |
+| `src/convert` | Puts recordings into MP4 or MKV without encoding them again |
 | `src/server` | [Zapper Recorder](recorder.md), the stand-alone program in the container |
 | `src/remote` | Talks to it from Zapper |
 | `src/player` | mpv, reconnecting, stall detection |
@@ -53,6 +54,9 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 - **Recorder.** Devices hold a random token and the recorder only its hash. A pairing code works once. A device only changes to the recorder's other
   address after `/zapper` there gave the same id, so that a stranger's network never gets the token. `/`, `/zapper` and `/pair` are
   the only addresses that answer without a token. It must never log stream addresses, which contain the login.
+- **Conversion.** `convert` uses the same clock as `adbreaks`, so the marks fit both files. The new file is checked and named in the
+  plan before the old one is deleted, so there is a whole one wherever it is interrupted. The recorder's video addresses end in the kind of
+  file, so that a player never goes on in a different file. `tests/convert.cpp` tries it on any file.
 - **Commercials.** A break needs black and silence at its edges; a missing channel logo in between confirms it. Black bars
   are removed first, because their edges look like a logo.
 - **Discord.** Only names, times and descriptions go out. Never add the guide's logos,

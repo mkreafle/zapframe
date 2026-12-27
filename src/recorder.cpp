@@ -1,4 +1,5 @@
 #include "recorder.h"
+#include "convert.h"
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
@@ -226,7 +227,8 @@ struct Recorder::Job
         if (!storage->makePath(folder))
             return failed();
         QString path = wanted;
-        for (int n = 2; storage->exists(path + u".ts"); ++n)
+        const auto taken = [&] { return storage->exists(path + u".ts") || storage->exists(path + u".mp4") || storage->exists(path + u".mkv"); };
+        for (int n = 2; taken(); ++n)
             path = wanted + QStringLiteral(" (%1)").arg(n);
         if (!storage->rename(r.temporary, path + u".ts"))
             return failed();
@@ -263,13 +265,17 @@ struct Recorder::Job
     }
 };
 
-// Looks for commercials, one recording at a time and only with what the computer has to spare.
+// What is left to do with a finished recording: commercials, another kind of file. One recording at a time and only
+// with what the computer has to spare.
 struct Recorder::Scan
 {
+    enum Task { Marks, Convert, Tidy } task = Marks;
     QString id;
-    std::atomic_bool stop = false;
+    std::atomic_bool stop = false, watched = false;
     bool reached = false; // the file, that is
     AdBreaks::Result result;
+    Convert::Result converted;
+    qint64 size = 0;
     std::unique_ptr<QThread> thread;
     ~Scan()
     {
@@ -277,40 +283,115 @@ struct Recorder::Scan
         if (thread)
             thread->wait();
     }
+    bool untilFree() // false if it is to stop
+    {
+        while (watched && !stop)
+            QThread::msleep(200);
+        return !stop;
+    }
+    // The new file goes next to the old one, which is deleted only after the plan names the new one.
+    void convert(Storage &storage, StorageFile &file, const Recording &r)
+    {
+        const QString temporary = u".zapper-recording/" + r.id;
+        const qint64 size = file.size(), left = storage.freeSpace();
+        converted.state = Convert::Result::Failed;
+        if (size <= 0 || (left >= 0 && left < size + (1ll << 30)) || !storage.makePath(QStringLiteral(".zapper-recording")))
+            return;
+        converted = Convert::run(file, [&](const QString &kind) { return std::shared_ptr<StorageFile>(storage.open(temporary + u'.' + kind, Storage::Write)); }, stop);
+        if (converted.extension.isEmpty())
+            return;
+        const QString made = temporary + u'.' + converted.extension, place = r.path + u'.' + converted.extension;
+        const auto good = [&](const QString &path) {
+            const auto f = storage.open(path, Storage::Read);
+            this->size = f ? f->size() : 0;
+            if (f)
+                f->settle();
+            return f && Convert::check(*f, converted);
+        };
+        if (converted.state == Convert::Result::Done && (!good(made) || !untilFree()))
+            converted.state = Convert::Result::Failed;
+        // It is there already if Zapper was ended right after this the last time.
+        if (converted.state == Convert::Result::Done && !storage.rename(made, place) && !(storage.exists(place) && good(place)))
+            converted.state = Convert::Result::Failed;
+        if (storage.exists(made))
+            storage.remove(made);
+    }
 };
 
 void Recorder::scanNext()
 {
-    if (m_scan || !m_settings.markBreaks || now() < m_scanAt)
+    if (m_scan)
+        m_scan->watched = m_watched && m_watched(m_scan->id);
+    if (m_scan || now() < m_scanAt)
         return;
-    const auto it = std::find_if(m_list.cbegin(), m_list.cend(), [](const Recording &r) { return r.state == Recording::Done && !r.scanned; });
-    if (it == m_list.cend())
+    const auto watched = [this](const Recording &r) { return m_watched && m_watched(r.id); };
+    const Recording *next = nullptr;
+    Scan::Task task = Scan::Marks;
+    for (const Recording &r : std::as_const(m_list)) {
+        if (r.state != Recording::Done)
+            continue;
+        if (!r.old.isEmpty() && !watched(r))
+            task = Scan::Tidy;
+        else if (m_settings.markBreaks && !r.scanned)
+            task = Scan::Marks;
+        else if (m_settings.convert && r.convert && m_misses.value(r.id) < 3 && !watched(r))
+            task = Scan::Convert;
+        else
+            continue;
+        next = &r;
+        break;
+    }
+    if (!next)
         return;
     m_scan = std::make_unique<Scan>();
-    m_scan->id = it->id;
-    m_scan->thread.reset(QThread::create([s = m_scan.get(), path = it->path, set = m_settings] {
+    m_scan->id = next->id;
+    m_scan->task = task;
+    m_scan->thread.reset(QThread::create([s = m_scan.get(), r = *next, set = m_settings] {
         const auto storage = Storage::open(set.address, set.user, set.password);
-        const auto file = storage ? storage->open(path + u".ts", Storage::Read) : nullptr;
+        const auto file = storage ? storage->open(r.video(), Storage::Read) : nullptr;
         s->reached = bool(file);
         if (!file)
             return;
+        if (s->task == Scan::Convert)
+            return s->convert(*storage, *file, r);
+        if (s->task == Scan::Tidy) {
+            const QString old = r.path + u'.' + r.old;
+            s->reached = file->size() > 0 && (!storage->exists(old) || storage->remove(old));
+            return;
+        }
         s->result = AdBreaks::scan(*file, s->stop);
         if (s->stop || s->result.breaks.isEmpty())
             return;
-        storage->writeAll(path + u".edl", AdBreaks::edl(s->result));
-        storage->writeAll(path + u".txt", AdBreaks::frames(s->result));
+        storage->writeAll(r.path + u".edl", AdBreaks::edl(s->result));
+        storage->writeAll(r.path + u".txt", AdBreaks::frames(s->result));
     }));
     connect(m_scan->thread.get(), &QThread::finished, this, [this, s = m_scan.get()] {
         if (m_scan.get() != s)
             return;
         const auto done = std::move(m_scan);
+        Recording *r = get(done->id);
         if (!done->reached)
             m_scanAt = now() + 300; // perhaps the storage is back then
-        else if (Recording *r = get(done->id); r && !done->stop) {
+        else if (!r || done->stop)
+            return;
+        else if (done->task == Scan::Marks) {
             r->scanned = true;
             r->breaks = done->result.breaks;
-            changedLater();
+        } else if (done->task == Scan::Tidy) {
+            r->old.clear();
+        } else if (done->converted.state == Convert::Result::Done) {
+            r->old = std::exchange(r->kind, done->converted.extension);
+            r->size = done->size;
+            r->convert = false;
+            save(); // before the old one goes
+        } else if (done->converted.state == Convert::Result::Unfit) {
+            r->convert = false;
+        } else {
+            ++m_misses[r->id];
+            m_scanAt = now() + 300;
         }
+        if (done->reached)
+            changedLater();
     });
     m_scan->thread->start(QThread::IdlePriority);
 }
@@ -690,8 +771,10 @@ void Recorder::jobDone(const QString &id)
     // A series doesn't record it again. One that failed is taken from a later showing.
     if (!r->series.isEmpty() && r->state != Recording::Waiting)
         remember(place(r->source, r->channel, p.start));
-    if (r->state == Recording::Done)
+    if (r->state == Recording::Done) {
         remember(Library::episodeKey(p));
+        r->convert = m_settings.convert;
+    }
     if (r->state == Recording::Waiting)
         m_retryAt = now() + 60;
     changedLater();
