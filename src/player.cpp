@@ -1,4 +1,5 @@
 #include "player.h"
+#include "httpfile.h"
 
 #include <QDateTime>
 #include <QGuiApplication>
@@ -157,8 +158,10 @@ struct FileReader {
     {
         auto r = std::make_unique<FileReader>();
         r->growing = std::move(growing);
-        r->storage = Storage::open(from["address"].toString(), from["user"].toString(), from["password"].toString());
-        r->file = r->storage ? r->storage->open(from["path"].toString(), Storage::Read) : nullptr;
+        if (const QUrl url(from["address"].toString() + u'/' + from["path"].toString()); url.scheme().startsWith(u"http")) // from a recorder
+            r->file = openHttpFile(url, from["password"].toByteArray());
+        else if ((r->storage = Storage::open(from["address"].toString(), from["user"].toString(), from["password"].toString())))
+            r->file = r->storage->open(from["path"].toString(), Storage::Read);
         if (!r->file)
             return MPV_ERROR_LOADING_FAILED;
         info->cookie = r.release();
@@ -598,7 +601,8 @@ void Player::drainEvents()
             if (end->playlist_entry_id == m_entry
                 && (end->reason == MPV_END_FILE_REASON_EOF || end->reason == MPV_END_FILE_REASON_ERROR)) {
                 // On the tape it is where the stream was interrupted, and it goes on after that.
-                if (m_file && end->reason == MPV_END_FILE_REASON_EOF && m_playingSince.isValid()) {
+                // Without a sound output, or right at the end, it is an error although all is well.
+                if (m_file && ((end->reason == MPV_END_FILE_REASON_EOF && m_playingSince.isValid()) || (!growing() && m_length > 0 && m_fileAt > m_length - 5))) {
                     stop();
                     emit fileEnded();
                     break;

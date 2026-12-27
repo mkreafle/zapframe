@@ -228,6 +228,11 @@ Window {
             prompt.ask({ kind: "failed", title: "Recording failed", text: r.title, more: r.problem, yes: "Show", no: "OK", seconds: 60, accept: () => root.show("recordings") })
         }
         function onRecordingsChanged() { if (root.recordingId && player.growing && backend.recording(root.recordingId).state !== "running") player.growing = false }
+        function onNotice(title, text) { prompt.ask({ kind: "notice", title: title, text: text, yes: "OK", no: "", seconds: 30, accept: () => {} }) }
+        function onRecorderAdded(name) {
+            choices.ask("Paired with the recorder", name, [{ name: "Send It My TV Sources", note: "It needs your IPTV login, playlist and HDHomeRun address to record.", run: () => backend.sendSources() },
+                { name: "Not Now", note: "You can do this later in Settings, under Recorder.", run: () => {} }])
+        }
         function onReady() {
             browse.setCategory(browse.category)
             if (root.page === "browse") browse.focusContent()
@@ -372,7 +377,7 @@ Window {
                             onLeaveLeft: rail.forceActiveFocus()
                             onEditAccount: root.show("login")
                             onEditPlaylist: { root.show("login"); login.load(true) }
-                            keyboard: keyboard
+                            keyboard: keyboard; choices: choices
                         }
                         LoginScreen {
                             id: login

@@ -35,7 +35,7 @@ FocusScope {
         e.accepted = true
         if (e.isAutoRepeat || !settled) return
         if (e.key === Qt.Key_Left) yes.forceActiveFocus()
-        else if (e.key === Qt.Key_Right) no.forceActiveFocus()
+        else if (e.key === Qt.Key_Right && no.visible) no.forceActiveFocus()
         else if (Theme.isBack(e)) answer(false)
     }
 
@@ -49,7 +49,7 @@ FocusScope {
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 24 }
             spacing: 4
             Label { width: parent.width; text: prompt.entry?.title ?? ""; color: Theme.primary; font { pixelSize: 18; weight: Font.Medium } }
-            Label { width: parent.width; text: prompt.entry?.text ?? ""; font { pixelSize: 25; weight: Font.Medium } }
+            Label { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 3; text: prompt.entry?.text ?? ""; font { pixelSize: 25; weight: Font.Medium } }
             Label { width: parent.width; visible: text; text: prompt.entry?.more ?? ""; color: Theme.dim; font.pixelSize: 17 }
         }
         Row {
@@ -57,7 +57,7 @@ FocusScope {
             spacing: 12
             // Swallows the press while the prompt has only just appeared.
             PushButton { id: yes; focus: true; width: 284; height: 54; text: prompt.entry?.yes ?? ""; onClicked: if (prompt.settled) prompt.answer(true) }
-            PushButton { id: no; width: 284; height: 54; text: prompt.entry?.no ?? ""; onClicked: if (prompt.settled) prompt.answer(false) }
+            PushButton { id: no; visible: text; width: 284; height: 54; text: prompt.entry?.no ?? ""; onClicked: if (prompt.settled) prompt.answer(false) }
         }
     }
 }

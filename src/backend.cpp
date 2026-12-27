@@ -18,9 +18,15 @@ Backend::Backend(QObject *parent)
 {
     placeRecordings();
     connect(&m_recorder, &Recorder::changed, this, &Backend::recordingsChanged);
+    connect(&m_remote, &Remote::changed, this, &Backend::recordingsChanged);
+    connect(&m_remote, &Remote::found, this, [this](const QString &address) {
+        if (std::exchange(m_recorderFound, address) != address)
+            emit recorderFoundChanged();
+    });
+    m_remote.use(m_settings.value("recorder/address").toString(), m_settings.value("recorder/token").toString());
     connect(&m_recorder, &Recorder::finished, this, [this](const QString &id) {
         if (const Recording *r = m_recorder.find(id); r && r->state == Recording::Failed)
-            emit recordingFailed(recording(id));
+            emit recordingFailed(describe(*r));
     });
     m_account = {m_settings.value("account/server").toString(), m_settings.value("account/user").toString(),
                  m_settings.value("account/password").toString(), m_settings.value("account/epgUrl").toString()};
@@ -773,10 +779,9 @@ QString Backend::recordingsFolder() const
 void Backend::placeRecordings()
 {
     const QVariantMap s = recordingsPlace() == 2 ? share("recordings") : QVariantMap{};
-    static constexpr int margins[][2] = {{0, 0}, {60, 180}, {120, 300}, {300, 900}};
-    const auto &m = margins[recordingsMargin()];
+    const auto m = Recorder::margins(recordingsMargin());
     m_recorder.setSettings({recordingsFolder(), s.value("user").toString(), s.value("password").toString(),
-                            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/unsaved-recordings", m[0], m[1], markCommercials()});
+                            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/unsaved-recordings", m.first, m.second, markCommercials()});
 }
 
 Session::Stream Backend::stream(int id) const
@@ -815,42 +820,162 @@ void Backend::record(int id, double start)
         r.programme.stop = r.programme.start + 7200;
         r.programme.title = c->name;
     }
-    m_recorder.add(r);
+    add(r, false, false);
 }
 
 void Backend::recordSeries(int id, double start, bool onlyNew)
 {
-    const Programme p = programmeAt(id, qint64(start));
-    if (p.title.isEmpty())
+    const Channel *c = m_channels.find(id);
+    Recording r;
+    r.programme = programmeAt(id, qint64(start));
+    if (!c || r.programme.title.isEmpty())
         return;
-    record(id, start); // this one in any case
-    m_recorder.addSeries({{}, p.title, m_source, id, onlyNew});
-    planRecordings();
+    r.source = m_source;
+    r.channel = id;
+    r.number = c->number;
+    r.name = c->name;
+    r.stream = stream(id);
+    add(r, true, onlyNew);
 }
 
-void Backend::stopRecording(const QString &id) { m_recorder.stop(id); }
-void Backend::deleteRecording(const QString &id) { m_recorder.remove(id, true); }
-void Backend::removeSeries(const QString &id) { m_recorder.removeSeries(id); }
+void Backend::add(const Recording &r, bool every, bool onlyNew)
+{
+    if (hasRecorder()) {
+        QJsonObject o = r.toJson();
+        for (const char *own : {"url", "alternate", "userAgent", "referrer"}) // it has these itself
+            o.remove(QLatin1String(own));
+        o["every"] = every;
+        o["onlyNew"] = onlyNew;
+        return m_remote.post(QStringLiteral("/record"), o, telling());
+    }
+    m_recorder.add(r); // this one in any case
+    if (every) {
+        m_recorder.addSeries({{}, r.programme.title, r.source, r.channel, onlyNew});
+        planRecordings();
+    }
+}
+
+Remote::Done Backend::telling()
+{
+    return [this](const QString &problem) {
+        if (!problem.isEmpty())
+            emit notice(m_remote.name().isEmpty() ? QStringLiteral("Recorder") : m_remote.name(), problem);
+    };
+}
+
+const Recording *Backend::findRecording(const QString &id) const
+{
+    const Recording *r = m_remote.find(id);
+    return r ? r : m_recorder.find(id);
+}
+
+void Backend::stopRecording(const QString &id)
+{
+    if (m_remote.find(id))
+        m_remote.post(QStringLiteral("/stop"), {{"id", id}}, telling());
+    else
+        m_recorder.stop(id);
+}
+
+void Backend::deleteRecording(const QString &id)
+{
+    if (m_remote.find(id))
+        m_remote.post(QStringLiteral("/delete"), {{"id", id}}, telling());
+    else
+        m_recorder.remove(id, true);
+}
+
+void Backend::keepPosition(const QString &id, double seconds)
+{
+    if (m_remote.find(id))
+        m_remote.post(QStringLiteral("/position"), {{"id", id}, {"seconds", int(seconds)}});
+    else
+        m_recorder.setPosition(id, int(seconds));
+}
+
+void Backend::removeSeries(const QString &id)
+{
+    for (const Series &s : m_remote.series())
+        if (s.id == id)
+            return m_remote.post(QStringLiteral("/series/remove"), {{"id", id}}, telling());
+    m_recorder.removeSeries(id);
+}
+
+QString Backend::recorderInfo() const
+{
+    if (!hasRecorder())
+        return {};
+    const QString name = m_remote.name().isEmpty() ? QStringLiteral("The recorder") : m_remote.name();
+    if (!m_remote.reached())
+        return name + QStringLiteral(" can't be reached at ") + QUrl(m_remote.address()).host();
+    const qint64 room = m_remote.freeSpace();
+    return room < 0 ? name : name + QStringLiteral(", %1 GB free").arg(room / 1000000000);
+}
+
+void Backend::addRecorder(const QString &typed, const QString &code)
+{
+    const QString address = Remote::normaliseAddress(typed);
+    if (address.isEmpty())
+        return emit notice(QStringLiteral("Add a Recorder"), QStringLiteral("That isn't an address. It looks like 192.168.1.10 or a name."));
+    m_remote.pair(address, code, [this, address](const QString &problem, const QString &token) {
+        if (!problem.isEmpty())
+            return emit notice(QStringLiteral("Add a Recorder"), problem);
+        m_settings.setValue("recorder/address", address);
+        m_settings.setValue("recorder/token", token);
+        saveSettings();
+        m_remote.use(address, token);
+        emit recorderAdded(QUrl(address).host());
+    });
+}
+
+void Backend::sendSources()
+{
+    QJsonObject o;
+    if (hasAccount())
+        o["iptv"] = QJsonObject{{"server", m_account.server}, {"user", m_account.user}, {"password", m_account.password}, {"epgUrl", m_account.epgUrl}};
+    if (hasPlaylist())
+        o["m3u"] = QJsonObject{{"url", m_playlistUrl}, {"epgUrl", m_playlistEpg}};
+    if (hasTuner())
+        o["hdhr"] = QJsonObject{{"address", m_tuner.baseUrl}};
+    m_remote.post(QStringLiteral("/sources"), o, [this](const QString &problem) {
+        telling()(problem);
+        if (problem.isEmpty())
+            QTimer::singleShot(8s, &m_remote, &Remote::refresh); // by then it has looked at them
+    });
+}
+
+void Backend::removeRecorder()
+{
+    m_remote.post(QStringLiteral("/unpair"), {}); // if it can't be reached it keeps a token that nobody has
+    m_settings.remove("recorder");
+    saveSettings();
+    m_remote.use({}, {});
+}
 
 QString Backend::recordingAt(const QString &source, int id, double start) const
 {
+    for (const Recording &r : m_remote.recordings())
+        if (r.source == source && r.channel == id && r.programme.start == qint64(start) && (r.state == Recording::Planned || r.active()))
+            return r.id;
     const Recording *r = m_recorder.find(source, id, qint64(start));
     return r ? r->id : QString();
 }
 
 QString Backend::recordingOn(const QString &source, int id) const
 {
-    for (const Recording &r : m_recorder.recordings())
-        if (r.state == Recording::Running && r.source == source && r.channel == id)
-            return r.id;
+    for (const auto *list : {&m_remote.recordings(), &m_recorder.recordings()})
+        for (const Recording &r : *list)
+            if (r.state == Recording::Running && r.source == source && r.channel == id)
+                return r.id;
     return {};
 }
 
 QString Backend::seriesOf(const QString &source, int id, const QString &title) const
 {
-    for (const Series &s : m_recorder.series())
-        if (s.source == source && (!s.channel || s.channel == id) && !s.title.compare(title, Qt::CaseInsensitive))
-            return s.id;
+    for (const auto *list : {&m_remote.series(), &m_recorder.series()})
+        for (const Series &s : *list)
+            if (s.source == source && (!s.channel || s.channel == id) && !s.title.compare(title, Qt::CaseInsensitive))
+                return s.id;
     return {};
 }
 
@@ -860,20 +985,25 @@ QString Backend::recordingConflict(int id, double start) const
         return {};
     const Programme p = programmeAt(id, qint64(start));
     const auto &s = m_recorder.settings();
-    for (const Recording &r : m_recorder.recordings()) // the same channel needs no other tuner
+    const QList<Recording> &list = hasRecorder() ? m_remote.recordings() : m_recorder.recordings();
+    for (const Recording &r : list) // the same channel needs no other tuner
         if ((r.state == Recording::Planned || r.state == Recording::Running) && r.source == m_source && r.channel == id
             && r.programme.start - s.before <= p.start && r.programme.stop + s.after >= p.stop)
             return {};
-    const int busy = m_recorder.busyAt(m_source, p.start - s.before, p.stop + s.after);
+    const int busy = Recorder::busy(list, m_source, p.start - s.before, p.stop + s.after, s.before, s.after);
     return busy < m_tuner.tuners ? QString() : m_tuner.tuners == 1 ? QStringLiteral("The tuner is already recording something else then.")
                                                                    : QStringLiteral("All %1 tuners are already recording then.").arg(m_tuner.tuners);
 }
 
 QVariantMap Backend::recording(const QString &id) const
 {
-    const Recording *r = m_recorder.find(id);
-    if (!r)
-        return {};
+    const Recording *r = findRecording(id);
+    return r ? describe(*r) : QVariantMap();
+}
+
+QVariantMap Backend::describe(const Recording &one) const
+{
+    const Recording *r = &one;
     const Programme &p = r->programme;
     QVariantList breaks;
     for (const auto &[from, to] : r->breaks)
@@ -882,25 +1012,30 @@ QVariantMap Backend::recording(const QString &id) const
     return {{"id", r->id}, {"source", r->source}, {"channel", r->channel}, {"num", r->number}, {"name", r->name}, {"title", p.title},
             {"subtitle", Epg::episodeLine(p)}, {"desc", p.desc}, {"start", p.start}, {"stop", p.stop}, {"film", Library::isFilm(p)},
             {"image", p.image.isEmpty() ? p.poster : p.image}, {"state", states[r->state]}, {"problem", r->problem}, {"size", r->size},
-            {"began", r->began}, {"ended", r->ended}, {"position", r->position}, {"series", r->series}, {"path", r->path}, {"breaks", breaks}, {"scanned", r->scanned}};
+            {"began", r->began}, {"ended", r->ended}, {"position", r->position}, {"series", r->series}, {"path", r->path}, {"breaks", breaks}, {"scanned", r->scanned}, {"remote", m_remote.find(r->id) != nullptr}};
 }
 
 QVariantList Backend::recordings() const
 {
     QVariantList out;
-    const auto &list = m_recorder.recordings();
-    for (auto it = list.rbegin(); it != list.rend(); ++it)
-        out << recording(it->id);
+    QList<const Recording *> all;
+    for (const auto *list : {&m_recorder.recordings(), &m_remote.recordings()})
+        for (const Recording &r : *list)
+            all << &r;
+    std::stable_sort(all.begin(), all.end(), [](const Recording *a, const Recording *b) { return a->programme.start > b->programme.start; });
+    for (const Recording *r : std::as_const(all))
+        out << describe(*r);
     return out;
 }
 
 QVariantList Backend::series() const
 {
     QVariantList out;
-    for (const Series &s : m_recorder.series()) {
+    for (const auto &[rules, list] : {std::pair{&m_recorder.series(), &m_recorder.recordings()}, {&m_remote.series(), &m_remote.recordings()}})
+    for (const Series &s : *rules) {
         const Channel *c = s.source == m_source ? m_channels.find(s.channel) : nullptr;
         int planned = 0;
-        for (const Recording &r : m_recorder.recordings())
+        for (const Recording &r : *list)
             planned += r.series == s.id && r.state == Recording::Planned;
         out << QVariantMap{{"id", s.id}, {"title", s.title}, {"source", s.source}, {"onlyNew", s.onlyNew}, {"planned", planned},
                            {"num", c ? c->number : QString()}, {"name", c ? c->name : QString()}};
@@ -910,6 +1045,11 @@ QVariantList Backend::series() const
 
 QVariantMap Backend::recordingFile(const QString &id) const
 {
+    if (const Recording *r = m_remote.find(id)) {
+        if (r->state == Recording::Planned || r->state == Recording::Failed)
+            return {};
+        return {{"address", m_remote.address()}, {"user", ""}, {"password", m_remote.token()}, {"path", QString("recordings/" + id + "/video")}, {"growing", r->state == Recording::Running}};
+    }
     const Recording *r = m_recorder.find(id);
     if (!r || r->state == Recording::Planned)
         return {};

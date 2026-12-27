@@ -1,6 +1,8 @@
 #include "adbreaks.h"
 #include <QScopeGuard>
 #include <QtMath>
+#include <algorithm>
+#include <vector>
 #include <memory>
 
 extern "C" {
@@ -53,7 +55,190 @@ Breaks find(const QList<double> &gaps, double length)
     return out;
 }
 
+Breaks withoutLogo(const QList<float> &seen, double every, const QList<double> &gaps, double length)
+{
+    // Single pictures can deceive, so the majority of the ones around counts.
+    QList<bool> there;
+    for (qsizetype i = 0; i < seen.size(); ++i) {
+        int yes = 0, all = 0;
+        for (qsizetype j = qMax<qsizetype>(0, i - 2); j <= qMin(seen.size() - 1, i + 2); ++j, ++all)
+            yes += seen[j] > 0.5f;
+        there << (yes * 2 > all);
+    }
+    Breaks out;
+    for (qsizetype i = 0; i < there.size(); ++i) {
+        if (there[i])
+            continue;
+        const qsizetype from = i;
+        while (i < there.size() && !there[i])
+            ++i;
+        out << qMakePair(from * every, qMin(length, i * every));
+    }
+    for (qsizetype i = 0; i + 1 < out.size();) { // a glimpse in between, such as a promotion with the logo
+        if (out[i + 1].first - out[i].second < 20 && out[i + 1].second - out[i].first < 600) {
+            out[i].second = out[i + 1].second;
+            out.removeAt(i + 1);
+        } else {
+            ++i;
+        }
+    }
+    out.removeIf([&](const auto &b) {
+        const bool edge = b.first < every * 2 || b.second > length - every * 2;
+        return b.second - b.first < (edge ? 30 : 60) || b.second - b.first > 600; // shorter ones are full-screen graphics
+    });
+    // The logo often goes early and comes back late. Better to miss a spot than to cut into the programme.
+    const auto nearest = [&](double t, double before, double after) {
+        double best = t;
+        double far = 1e9;
+        for (const double g : gaps)
+            if (g > t - before && g < t + after && qAbs(g - t) < far) {
+                far = qAbs(g - t);
+                best = g;
+            }
+        return best;
+    };
+    for (auto &b : out) {
+        if (b.first > every)
+            b.first = nearest(b.first, 4, 40);
+        if (b.second < length - every)
+            b.second = nearest(b.second, 25, 4);
+    }
+    // A change of studio also takes banners away, but not through a black and silent moment.
+    out.removeIf([&](const auto &b) { return std::none_of(gaps.begin(), gaps.end(), [&](double g) { return g > b.first - 6 && g < b.second + 6; }); });
+    return out;
+}
+
+Breaks combine(const Breaks &bare, const Breaks &spots)
+{
+    Breaks all = bare + spots;
+    std::sort(all.begin(), all.end());
+    Breaks out;
+    for (const auto &b : std::as_const(all)) {
+        if (!out.isEmpty() && b.first <= out.last().second + 1)
+            out.last().second = qMax(out.last().second, b.second);
+        else
+            out << b;
+    }
+    return out;
+}
+
 namespace {
+// Remembers where the edges are in a picture every now and then. What stays in the same place most of the time,
+// but not always, is the logo or another banner of the channel.
+class Edges
+{
+public:
+    static constexpr double kEvery = 2;
+    void add(const AVFrame *f, double t)
+    {
+        if (t < double(m_all.size()) * kEvery)
+            return;
+        const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(AVPixelFormat(f->format));
+        if (!d || !f->data[0] || (d->flags & AV_PIX_FMT_FLAG_RGB))
+            return;
+        const bool wide = d->comp[0].depth > 8;
+        const int shift = wide ? d->comp[0].depth + d->comp[0].shift - 8 : 0;
+        std::vector<uint8_t> small(kW * kH);
+        for (int y = 0; y < kH; ++y)
+            for (int x = 0; x < kW; ++x) {
+                int sum = 0, n = 0;
+                const int y1 = qMax((y + 1) * f->height / kH, y * f->height / kH + 1), x1 = qMax((x + 1) * f->width / kW, x * f->width / kW + 1);
+                for (int v = y * f->height / kH; v < y1; ++v)
+                    for (int u = x * f->width / kW; u < x1; ++u, ++n)
+                        sum += wide ? reinterpret_cast<const uint16_t *>(f->data[0] + qint64(v) * f->linesize[0])[u] >> shift : f->data[0][qint64(v) * f->linesize[0] + u];
+                small[y * kW + x] = uint8_t(sum / n);
+            }
+        std::vector<bool> edge(kW * kH);
+        for (int y = 5; y < kH - 5; ++y) // nobody puts a logo right at the border
+            for (int x = 8; x < kW - 8; ++x) {
+                if (x > kW / 4 && x < kW * 3 / 4 && y > kH / 4 && y < kH * 2 / 3)
+                    continue; // that is where the programme is
+                const int i = y * kW + x;
+                edge[i] = qAbs(small[i + 1] - small[i - 1]) + qAbs(small[i + kW] - small[i - kW]) > 28;
+            }
+        while (double(m_all.size()) * kEvery <= t) // also over a hole in the recording
+            m_all.push_back(edge);
+    }
+    QList<float> seen() const // empty if there is no logo to be sure of
+    {
+        const int n = int(m_all.size());
+        if (n * kEvery < 480)
+            return {};
+        std::vector<int> count(kW * kH);
+        for (const auto &e : m_all)
+            for (int i = 0; i < kW * kH; ++i)
+                count[i] += e[i];
+        // In a programme with a lot of commercials the logo is still there for more than 35% of the time.
+        std::vector<int> mask;
+        for (int i = 0; i < kW * kH; ++i)
+            if (count[i] > n * 0.35 && count[i] < n * 0.95)
+                mask.push_back(i);
+        withoutBars(mask);
+        // Other edges are in there too, such as the border of the picture. Keep the ones that come and go together.
+        std::vector<float> part(n);
+        float low = 0, high = 0;
+        for (int round = 0; round < 4; ++round) {
+            if (mask.size() < 15)
+                return {};
+            for (int k = 0; k < n; ++k) {
+                int hit = 0;
+                for (const int i : mask)
+                    hit += m_all[k][i];
+                part[k] = float(hit) / float(mask.size());
+            }
+            const auto [least, most] = std::minmax_element(part.begin(), part.end());
+            low = *least;
+            high = *most;
+            int with = 0;
+            for (int turn = 0; turn < 12; ++turn) { // the middles of the two groups
+                float a = 0, b = 0;
+                with = 0;
+                for (const float x : part)
+                    x > (low + high) / 2 ? (++with, b += x) : a += x;
+                if (!with || with == n)
+                    return {};
+                low = a / float(n - with);
+                high = b / float(with);
+            }
+            if (round == 3 || with < n * 0.35)
+                break;
+            std::vector<int> better;
+            for (int i = 0; i < kW * kH; ++i) {
+                if (count[i] < n * 0.3 || count[i] > n * 0.97)
+                    continue;
+                int in = 0, out = 0;
+                for (int k = 0; k < n; ++k)
+                    if (m_all[k][i])
+                        ++(part[k] > (low + high) / 2 ? in : out);
+                if (float(in) / float(with) - float(out) / float(n - with) > 0.5f)
+                    better.push_back(i);
+            }
+            mask = std::move(better);
+            withoutBars(mask);
+        }
+        if (high - low < 0.5f)
+            return {};
+        QList<float> out;
+        for (const float x : part)
+            out << (x - low) / (high - low);
+        return out;
+    }
+
+private:
+    static constexpr int kW = 320, kH = 180;
+    // A line across the whole picture is where a black bar begins. It vanishes whenever the picture is dark there.
+    static void withoutBars(std::vector<int> &mask)
+    {
+        std::vector<int> row(kH), column(kW);
+        for (const int i : mask) {
+            ++row[i / kW];
+            ++column[i % kW];
+        }
+        std::erase_if(mask, [&](int i) { return row[i / kW] > kW * 0.6 || column[i % kW] > kH * 0.6; });
+    }
+    std::vector<std::vector<bool>> m_all;
+};
+
 struct Input {
     StorageFile *file;
     const std::atomic_bool *stop;
@@ -73,7 +258,7 @@ struct Decoder {
         c->thread_count = 1; // other things matter more
         c->pkt_timebase = f->streams[stream]->time_base;
         if (type == AVMEDIA_TYPE_VIDEO) { // only the brightness counts, so take every shortcut
-            c->lowres = qMin<int>(codec->max_lowres, 3);
+            c->lowres = qMin<int>(codec->max_lowres, c->width > 1000 ? 2 : c->width > 500 ? 1 : 0);
             c->skip_loop_filter = AVDISCARD_ALL;
             c->skip_frame = AVDISCARD_NONREF;
             c->flags2 |= AV_CODEC_FLAG2_FAST;
@@ -193,6 +378,7 @@ Result scan(StorageFile &file, const std::atomic_bool &stop)
     std::unique_ptr<AVPacket, void (*)(AVPacket *)> p(av_packet_alloc(), [](AVPacket *x) { av_packet_free(&x); });
     std::unique_ptr<AVFrame, void (*)(AVFrame *)> frame(av_frame_alloc(), [](AVFrame *x) { av_frame_free(&x); });
     bool pictures = false;
+    Edges edges;
     int rc;
     while ((rc = av_read_frame(f, p.get())) >= 0 && !stop) {
         Decoder &d = p->stream_index == video.stream ? video : audio;
@@ -211,6 +397,7 @@ Result scan(StorageFile &file, const std::atomic_bool &stop)
                 const double t = frame->best_effort_timestamp * av_q2d(d.c->pkt_timebase) + offset;
                 if (&d == &video) {
                     pictures = true;
+                    edges.add(frame.get(), t);
                     if (isBlack(frame.get()))
                         note(black, t, t + 0.04, 0.15);
                 } else if (isSilent(frame.get(), d.c->ch_layout.nb_channels)) {
@@ -229,7 +416,10 @@ Result scan(StorageFile &file, const std::atomic_bool &stop)
         if (!sound || (s < silent.size() && silent[s].first < b.second + 0.3))
             out.gaps << qMax(0.0, (b.first + b.second) / 2);
     }
-    out.breaks = find(out.gaps, out.length);
+    const QList<float> logo = edges.seen();
+    out.logo = !logo.isEmpty();
+    out.bare = withoutLogo(logo, Edges::kEvery, out.gaps, out.length);
+    out.breaks = combine(out.bare, find(out.gaps, out.length));
     out.ok = true;
     return out;
 }

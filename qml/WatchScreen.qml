@@ -184,7 +184,7 @@ FocusScope {
                 Rectangle { visible: watch.recordingThis; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; radius: 7; color: Theme.recording }
                 Label {
                     width: parent.width - 24
-                    text: (watch.info.num ?? "") + "  " + (watch.info.name ?? "") + (watch.info.favourite ? "  ★" : "") + (watch.film ? "  ·  recorded " + Theme.day(watch.info.now.start) : "")
+                    text: (watch.info.num ?? "") + "  " + (watch.info.name ?? "") + (watch.info.favourite ? "  ★" : "") + (watch.film ? "  ·  recorded " + Theme.day(watch.info.now?.start ?? 0) : "")
                     color: Theme.primary; font { pixelSize: 19; weight: Font.Medium }
                 }
             }
@@ -198,7 +198,7 @@ FocusScope {
                 Rectangle { width: parent.width; height: 6; radius: 3; anchors.verticalCenter: parent.verticalCenter; color: Theme.outline }
                 Rectangle { width: parent.width * parent.part; height: 6; radius: 3; anchors.verticalCenter: parent.verticalCenter; color: Theme.primary }
                 Repeater { // commercials
-                    model: watch.film ? watch.info.now.breaks ?? [] : []
+                    model: watch.film ? watch.info.now?.breaks ?? [] : []
                     Rectangle {
                         required property var modelData
                         x: parent.width * modelData.from / Math.max(1, watch.player.newest); width: parent.width * (modelData.to - modelData.from) / Math.max(1, watch.player.newest)
@@ -222,7 +222,7 @@ FocusScope {
             Label { visible: !watch.onTape; text: Theme.span(watch.info.now); color: Theme.dim; font.pixelSize: 17 }
             Label {
                 visible: watch.onTape; width: parent.width; font.pixelSize: 17; color: watch.player.live ? Theme.dim : Theme.primary
-                text: watch.film ? (watch.player.paused ? "Paused   ·   " : "") + watch.duration(watch.player.position) + " of " + watch.duration(watch.player.newest) + (watch.player.growing ? ", still recording" : "") + (watch.info.now.subtitle ? "   ·   " + watch.info.now.subtitle : "")
+                text: watch.film ? (watch.player.paused ? "Paused   ·   " : "") + watch.duration(watch.player.position) + " of " + watch.duration(watch.player.newest) + (watch.player.growing ? ", still recording" : "") + (watch.info.now?.subtitle ? "   ·   " + watch.info.now.subtitle : "")
                     : (watch.player.paused ? "Paused" : watch.player.live ? "Live" : watch.duration(watch.player.newest - watch.player.position) + " behind live")
                     + "   ·   " + Theme.clock(watch.player.position) + "   ·   you can go back " + watch.duration(watch.player.position - watch.player.oldest)
             }

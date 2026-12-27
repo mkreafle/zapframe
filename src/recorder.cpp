@@ -355,6 +355,12 @@ Recorder::~Recorder()
     save();
 }
 
+std::pair<int, int> Recorder::margins(int choice)
+{
+    static constexpr std::pair<int, int> all[] = {{0, 0}, {60, 180}, {120, 300}, {300, 900}};
+    return all[qBound(0, choice, 3)];
+}
+
 void Recorder::setSettings(const Settings &s)
 {
     m_settings = s;
@@ -570,14 +576,14 @@ void Recorder::forget(const QString &source)
     changedLater();
 }
 
-int Recorder::busyAt(const QString &source, qint64 from, qint64 to, const QString &except) const
+int Recorder::busy(const QList<Recording> &all, const QString &source, qint64 from, qint64 to, int before, int after)
 {
     // The most at any one time: that is always when one of them begins.
-    const auto begins = [&](const Recording &r) { return r.programme.start - m_settings.before; };
-    const auto ends = [&](const Recording &r) { return r.programme.stop + m_settings.after; };
+    const auto begins = [&](const Recording &r) { return r.programme.start - before; };
+    const auto ends = [&](const Recording &r) { return r.programme.stop + after; };
     QList<const Recording *> list;
-    for (const Recording &r : m_list)
-        if (r.source == source && r.id != except && (r.state == Recording::Planned || r.state == Recording::Running) && begins(r) < to && ends(r) > from)
+    for (const Recording &r : all)
+        if (r.source == source && (r.state == Recording::Planned || r.state == Recording::Running) && begins(r) < to && ends(r) > from)
             list << &r;
     qsizetype most = 0;
     for (const Recording *a : std::as_const(list)) {
@@ -675,7 +681,7 @@ void Recorder::jobDone(const QString &id)
     r->programme = p;
     r->problem = job->problem.isEmpty() ? r->state == Recording::Failed ? said : QString() : job->problem;
     if (r->state == Recording::Failed && !said.isEmpty())
-        r->problem = said;
+        r->problem = QString(said).remove(QStringLiteral(" Trying again."));
     // A series doesn't record it again. One that failed is taken from a later showing.
     if (!r->series.isEmpty() && r->state != Recording::Waiting)
         remember(place(r->source, r->channel, p.start));

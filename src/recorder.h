@@ -30,6 +30,7 @@ public:
         bool markBreaks = true; // look for commercials afterwards
         int patience = 20000; // ms to wait for the library before going to the spare folder
     };
+    static std::pair<int, int> margins(int choice); // seconds before and after, for the choices 0 to 3
     explicit Recorder(const QString &file, QObject *parent = nullptr); // the plan is kept in this file
     ~Recorder() override;
     void setSettings(const Settings &s);
@@ -50,7 +51,9 @@ public:
     // Plans what the series rules ask for. Call it when a source's guide has changed.
     void plan(const QString &source, const QList<Channel> &channels, const std::function<QList<Programme>(int)> &guide, const std::function<Session::Stream(int)> &stream);
     void forget(const QString &source); // its channels are gone
-    int busyAt(const QString &source, qint64 from, qint64 to, const QString &except = {}) const; // channels being recorded then
+    int busyAt(const QString &source, qint64 from, qint64 to) const { return busy(m_list, source, from, to, m_settings.before, m_settings.after); }
+    // How many channels of a source are recorded at the same time in that span, at most.
+    static int busy(const QList<Recording> &list, const QString &source, qint64 from, qint64 to, int before, int after);
 
 signals:
     void changed();

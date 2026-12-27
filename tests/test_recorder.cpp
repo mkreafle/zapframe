@@ -1,50 +1,8 @@
-#include "packets.h"
 #include "hdhr.h"
 #include "recorder.h"
+#include "station.h"
 #include "storage.h"
-#include <QTcpServer>
-#include <QTcpSocket>
 #include <QtTest>
-
-// A channel that never ends, with numbered packets, and a picture.
-class Station : public QTcpServer
-{
-public:
-    int tuned = 0;
-    Station()
-    {
-        listen(QHostAddress::LocalHost);
-        connect(this, &QTcpServer::newConnection, this, [this] {
-            QTcpSocket *s = nextPendingConnection();
-            connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
-            connect(s, &QTcpSocket::readyRead, s, [this, s] {
-                const QByteArray path = s->readAll().split(' ').value(1);
-                if (path == "/poster") {
-                    s->write("HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\n\xff\xd8pict");
-                    return s->disconnectFromHost();
-                }
-                if (path == "/film") {
-                    s->write("HTTP/1.1 200 OK\r\nContent-Length: 9000000\r\n\r\n" + packet(0x100, 1) + packet(0x100, 2) + packet(0x100, 3));
-                    return;
-                }
-                ++tuned;
-                s->write("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
-                auto *t = new QTimer(s);
-                t->callOnTimeout(s, [this, s] {
-                    QByteArray b;
-                    for (int i = 0; i < 50; ++i, ++m_n)
-                        b += packet(0x100, m_n, m_n % 500 == 0);
-                    s->write(b);
-                });
-                t->start(20);
-            });
-        });
-    }
-    QUrl url(const QString &path) const { return QStringLiteral("http://127.0.0.1:%1/%2").arg(serverPort()).arg(path); }
-
-private:
-    quint32 m_n = 0;
-};
 
 static qint64 now() { return QDateTime::currentSecsSinceEpoch(); }
 
@@ -257,6 +215,14 @@ private slots:
         QCOMPARE(AdBreaks::find({600, 630, 660, 668.3, 698.3, 728.3}, 3600), (B{{600, 728.3}})); // with something odd inside
         QCOMPARE(AdBreaks::find({20, 50, 80, 900}, 3600), (B{{0, 80}})); // the recording began in a break
         QCOMPARE(AdBreaks::find({1000, 1030, 1060, 2000, 2030, 2060}, 3600).size(), 2);
+        // The logo, every two seconds: there, gone for 200 s with one glimpse, there, gone for 20 s, there
+        QList<float> seen;
+        for (int i = 0; i < 600; ++i)
+            seen << ((i >= 150 && i < 250 && i != 200) || (i >= 400 && i < 410) ? 0.1f : 0.9f);
+        QCOMPARE(AdBreaks::withoutLogo(seen, 2, {}, 1200), B{}); // no black moment anywhere: a change of studio
+        QCOMPARE(AdBreaks::withoutLogo(seen, 2, {310, 430, 490}, 1200), (B{{310, 490}}));
+        QCOMPARE(AdBreaks::withoutLogo({}, 2, {310}, 1200), B{});
+        QCOMPARE(AdBreaks::combine({{10, 100}, {300, 400}}, {{90, 130}, {500, 560}}), (B{{10, 130}, {300, 400}, {500, 560}}));
         AdBreaks::Result r;
         r.length = 100; r.rate = 29.97; r.breaks = {{10, 70.5}};
         QCOMPARE(AdBreaks::edl(r), "10.00\t70.50\t3\n");

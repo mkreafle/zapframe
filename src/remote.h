@@ -1,0 +1,55 @@
+#pragma once
+#include "recorder.h"
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QTimer>
+#include <QUdpSocket>
+#include <functional>
+
+// A recorder that runs on a server, seen from here.
+class Remote : public QObject
+{
+    Q_OBJECT
+public:
+    explicit Remote(QObject *parent = nullptr);
+    struct Found { QString address, name; };
+    void search(); // on this network; found() for each
+    static QString normaliseAddress(const QString &typed); // http://host:port, empty if unusable
+
+    void use(const QString &address, const QString &token); // empty: none
+    bool active() const { return !m_token.isEmpty(); }
+    bool reached() const { return m_reached; }
+    const QString &address() const { return m_address; }
+    const QString &token() const { return m_token; }
+    QString name() const { return m_state.value(u"name").toString(); }
+    QJsonObject sources() const { return m_state.value(u"sources").toObject(); }
+    qint64 freeSpace() const { return m_state.value(u"free").toInteger(-1); }
+    const QList<Recording> &recordings() const { return m_list; }
+    const QList<Series> &series() const { return m_series; }
+    const Recording *find(const QString &id) const;
+
+    void refresh();
+    void setClose(bool close); // somebody is looking at the list
+    // Both call done with a problem in words, or nothing.
+    using Done = std::function<void(const QString &problem)>;
+    void post(const QString &path, const QJsonObject &what, Done done = {});
+    void pair(const QString &address, const QString &code, std::function<void(const QString &problem, const QString &token)> done);
+
+signals:
+    void found(const QString &address, const QString &name);
+    void changed();
+
+private:
+    void take(const QJsonObject &state);
+    QNetworkRequest request(const QString &base, const QString &path) const;
+    static QString problemOf(class QNetworkReply *r, const QJsonObject &o);
+    QNetworkAccessManager m_net;
+    QUdpSocket m_udp;
+    QTimer m_poll;
+    QString m_address, m_token;
+    QJsonObject m_state;
+    QList<Recording> m_list;
+    QList<Series> m_series;
+    bool m_reached = false, m_close = false;
+    int m_session = 0;
+};

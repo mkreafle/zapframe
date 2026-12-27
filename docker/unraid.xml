@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>zapper-recorder</Name>
+  <Repository>ghcr.io/mkreafle/zapper-recorder:latest</Repository>
+  <Registry>https://github.com/mkreafle/zapper/pkgs/container/zapper-recorder</Registry>
+  <Network>host</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/mkreafle/zapper/issues</Support>
+  <Project>https://github.com/mkreafle/zapper</Project>
+  <Overview>Records live TV for Zapper, from an IPTV server, an M3U playlist or an HDHomeRun, also while your other devices are off. Recordings are sorted into folders with descriptions and pictures for Jellyfin, Plex and Kodi. The pairing code for Zapper is in this container's log.</Overview>
+  <Category>MediaServer:Video MediaApp:Video</Category>
+  <WebUI>http://[IP]:[PORT:47853]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/mkreafle/zapper/main/art/icon.png</Icon>
+  <Config Name="Recordings" Target="/recordings" Default="" Mode="rw,slave" Description="Where recordings go, for example a folder of the share that your media server reads." Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Settings" Target="/config" Default="/mnt/user/appdata/zapper-recorder" Mode="rw" Description="Schedule and settings. Holds your TV login, so keep it private." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/zapper-recorder</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Description="User that owns the recordings" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Description="Group that owns the recordings" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+</Container>

@@ -11,6 +11,7 @@ FocusScope {
     signal monitorChosen
     property bool fullScreen
     property Item keyboard
+    property Item choices
     property bool tapeStored
     property bool watching
     property bool sharing: false
@@ -47,9 +48,11 @@ FocusScope {
                 + (!backend.rewindPlace ? "" : watching && tapeStored ? "\nIn use now." : "\nApplies from the next channel change. If it can't be reached, memory is used.") },
         ...(backend.rewindPlace ? [{ key: "size", kind: "choice", name: "Rewind Limit", options: sizes.map(s => s + " GB"), at: sizeAt, note: "The oldest part is deleted when this is full. " + sizes[sizeAt] + " GB is about " + Math.round(sizes[sizeAt] / 8) + " to " + Math.round(sizes[sizeAt] / 2) + " hours of HD." }] : []),
         ...(backend.rewindPlace === 2 ? [{ key: "share", kind: "action", name: "Change Rewind Share", note: rewindShare }] : []),
-        { key: "recordings", kind: "choice", name: "Recordings Folder", options: ["This Device", "Network"], at: backend.recordingsPlace - 1,
-            note: backend.recordingsFolder + "\nHD takes about 2 to 8 GB an hour. Recording stops while there is less than 1 GB free on this device." },
-        ...(backend.recordingsPlace === 2 ? [{ key: "recshare", kind: "action", name: "Change Recordings Share", note: recordingsShare + "\nIf it can't be reached, recordings are kept on this device until it is back." }] : []),
+        backend.hasRecorder ? { key: "recorder", kind: "action", name: "Recorder", note: backend.recorderInfo + "\nIt records everything you choose, also while this device is off." }
+            : { key: "recorder", kind: "action", name: "Add a Recorder", note: "Zapper Recorder runs on a server, such as Unraid, and records while your devices are off." + (backend.recorderFound ? "\nThere is one at " + host(backend.recorderFound) + "." : "") },
+        ...(backend.hasRecorder ? [] : [{ key: "recordings", kind: "choice", name: "Recordings Folder", options: ["This Device", "Network"], at: backend.recordingsPlace - 1,
+            note: backend.recordingsFolder + "\nHD takes about 2 to 8 GB an hour. Recording stops while there is less than 1 GB free on this device." }]),
+        ...(backend.recordingsPlace === 2 && !backend.hasRecorder ? [{ key: "recshare", kind: "action", name: "Change Recordings Share", note: recordingsShare + "\nIf it can't be reached, recordings are kept on this device until it is back." }] : []),
         { key: "margin", kind: "choice", name: "Record Longer", options: ["Exact", "1 + 3", "2 + 5", "5 + 15"], at: backend.recordingsMargin,
             note: ["Records exactly the time in the guide. The end may be missing.", "Begins 1 minute early and ends 3 minutes late.", "Begins 2 minutes early and ends 5 minutes late.", "Begins 5 minutes early and ends 15 minutes late."][backend.recordingsMargin] },
         { key: "marks", kind: "switch", name: "Mark Commercials", on: backend.markCommercials, note: "Looks for commercial breaks after recording and saves where they are next to the video, for programs that can skip or cut them. The video itself isn't changed." },
@@ -61,6 +64,17 @@ FocusScope {
         ...(backend.hasAccount ? [{ key: "signout", kind: "action", name: "Sign Out of IPTV", note: "Removes the saved login from this device." }] : []),
         ...(backend.hasPlaylist ? [{ key: "unlist", kind: "action", name: "Remove M3U Playlist", note: "Removes its address, favourites and recent channels from this device." }] : [])]
 
+    function host(address) { return address.replace(/^https?:\/\//, "").replace(/:47853$/, "") }
+    function recorder() {
+        if (backend.hasRecorder)
+            return choices.ask("Recorder", backend.recorderInfo, [{ name: "Send It My TV Sources", note: "After you changed a login or added a source here.", run: () => backend.sendSources() },
+                { name: "Disconnect", note: "It keeps its schedule and recordings.", run: () => backend.removeRecorder() }, { name: "Cancel", run: () => {} }])
+        keyboard.open("Address of the recorder", backend.recorderFound ? host(backend.recorderFound) : "", false, null, (ok, address) => {
+            focusContent()
+            if (ok && address) Qt.callLater(() => keyboard.open("Pairing code, from the recorder's log", "", false, null, (ok, code) => { if (ok && code) backend.addRecorder(address, code); focusContent() }))
+        })
+    }
+    property string last // used; some choices bring other rows along, also later
     function activate(key, by) {
         const n = backend.sources.length
         if (key === "source") backend.source = backend.sources[(sourceAt + (by ?? 1) + n) % n].id
@@ -80,6 +94,7 @@ FocusScope {
             else backend.rewindPlace = at
         } else if (key === "size") backend.rewindSize = sizes[(sizeAt + (by ?? 1) + sizes.length) % sizes.length]
         else if (key === "share") askShare()
+        else if (key === "recorder") recorder()
         else if (key === "recordings") { if (backend.recordingsPlace === 1 && !recordingsShare) askRecordings(); else backend.recordingsPlace = 3 - backend.recordingsPlace }
         else if (key === "recshare") askRecordings()
         else if (key === "margin") backend.recordingsMargin = (backend.recordingsMargin + (by ?? 1) + 4) % 4
@@ -88,12 +103,11 @@ FocusScope {
         else if (key === "refresh") { if (!backend.busy) backend.reload() }
         else if (key === "account") editAccount()
         else backend.logout()
-        // Some choices bring other rows along; stay on this one.
-        Qt.callLater(() => { const at = items.findIndex(i => i.key === key); if (at >= 0) list.currentIndex = at })
+        last = key
     }
     property int currentId
     property bool hiding: false
-    function open() { hiding = false; sharing = false; list.currentIndex = 0 }
+    function open() { backend.findRecorder(); last = ""; hiding = false; sharing = false; list.currentIndex = 0 }
     function focusContent() { if (sharing) shareForm.forceActiveFocus(); else if (hiding) hideList.forceActiveFocus(); else list.forceActiveFocus() }
     HideList { id: hideList; anchors.fill: parent; visible: settings.hiding; onDone: { settings.hiding = false; list.forceActiveFocus() } }
 
@@ -111,6 +125,7 @@ FocusScope {
         anchors { left: parent.left; right: parent.right; top: parent.top; bottom: note.top; bottomMargin: 12 }
         spacing: 6; clip: true
         model: settings.items.length // rows stay put when a value changes
+        onModelChanged: Qt.callLater(() => { const at = settings.items.findIndex(i => i.key === settings.last); if (at >= 0) currentIndex = at })
         boundsBehavior: Flickable.StopAtBounds
         highlightMoveDuration: 80
         delegate: Rectangle {

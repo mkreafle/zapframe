@@ -12,6 +12,7 @@ FocusScope {
     signal removing(string id)
 
     property string group: "done"
+    onVisibleChanged: backend.watchRecorder(visible)
     readonly property var all: backend.recordings
     readonly property var planned: all.filter(r => r.state === "planned").reverse()
     readonly property var done: all.filter(r => r.state !== "planned")
@@ -98,10 +99,11 @@ FocusScope {
         id: summary
         anchors { top: chips.bottom; topMargin: 10 }
         width: parent.width
-        text: page.group === "planned" ? "Zapper has to be open, and the device awake, when these start."
+        text: backend.hasRecorder && (page.group !== "done" || !backend.recorderReached) ? backend.recorderInfo
+            : page.group === "planned" ? "Zapper has to be open, and the device awake, when these start."
             : page.group === "series" ? "New episodes are scheduled whenever the guide is loaded."
-            : "Kept in " + backend.recordingsFolder
-        color: Theme.dim; font.pixelSize: 16
+            : "Kept " + (backend.hasRecorder ? "by " + backend.recorderInfo : "in " + backend.recordingsFolder)
+        color: backend.hasRecorder && !backend.recorderReached ? Theme.error : Theme.dim; font.pixelSize: 16
     }
     ListView {
         id: list

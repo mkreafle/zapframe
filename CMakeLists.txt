@@ -6,7 +6,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(APP_ID net.shadoworks.Zapper)
 include(GNUInstallDirs)
 
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Qml Quick OpenGL Network DBus Concurrent Test)
+option(ZAPPER_APP "The app itself" ON)
+option(ZAPPER_RECORDER "The recorder that runs by itself, for a server" ON)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Network Concurrent Test)
+if(ZAPPER_APP)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Gui Qml Quick OpenGL DBus)
 # Under qemu-user, file(GLOB) in Qt6GuiTargets.cmake can come back empty, which leaves Qt6::Gui
 # without a library. Load the per-configuration files by name when that happens.
 get_target_property(gui_configs Qt6::Gui IMPORTED_CONFIGURATIONS)
@@ -15,10 +19,13 @@ if(NOT "RELWITHDEBINFO" IN_LIST gui_configs AND EXISTS "${Qt6Gui_DIR}/Qt6GuiTarg
     get_filename_component(_IMPORT_PREFIX "${Qt6Gui_DIR}/../../../.." ABSOLUTE)
     include("${Qt6Gui_DIR}/Qt6GuiTargets-relwithdebinfo.cmake")
 endif()
+endif()
 find_package(PkgConfig REQUIRED)
+if(ZAPPER_APP)
 pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
 pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
 pkg_check_modules(XTST REQUIRED IMPORTED_TARGET x11 xtst)
+endif()
 pkg_check_modules(SMB2 REQUIRED IMPORTED_TARGET libsmb2)
 pkg_check_modules(AV REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil)
 pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
@@ -27,10 +34,21 @@ qt_standard_project_setup(REQUIRES 6.6)
 qt_add_library(zappercore STATIC
     src/epg.cpp src/epg.h src/channelmodel.cpp src/channelmodel.h src/reminders.cpp src/reminders.h src/xtream.cpp src/xtream.h src/hdhr.cpp src/hdhr.h src/m3u.cpp src/m3u.h
     src/discord.cpp src/discord.h src/storage.cpp src/storage.h src/tape.cpp src/tape.h src/feed.cpp src/feed.h
-    src/session.cpp src/session.h src/library.cpp src/library.h src/recorder.cpp src/recorder.h src/adbreaks.cpp src/adbreaks.h)
+    src/session.cpp src/session.h src/library.cpp src/library.h src/recorder.cpp src/recorder.h src/adbreaks.cpp src/adbreaks.h
+    src/remote.cpp src/remote.h src/httpfile.cpp src/httpfile.h)
 target_link_libraries(zappercore PUBLIC Qt6::Core Qt6::Network PRIVATE PkgConfig::SMB2 PkgConfig::ZLIB PkgConfig::AV)
 target_include_directories(zappercore PUBLIC src)
 
+if(ZAPPER_RECORDER)
+qt_add_library(zapperserver STATIC src/server/server.cpp src/server/server.h src/server/source.cpp src/server/source.h)
+target_link_libraries(zapperserver PUBLIC zappercore Qt6::Concurrent)
+target_include_directories(zapperserver PUBLIC src/server)
+target_compile_definitions(zapperserver PUBLIC APP_VERSION="${PROJECT_VERSION}")
+qt_add_executable(zapper-recorder src/server/main.cpp)
+target_link_libraries(zapper-recorder PRIVATE zapperserver)
+endif()
+
+if(ZAPPER_APP)
 qt_add_executable(zapper
     src/main.cpp
     src/backend.cpp src/backend.h src/tunerfinder.cpp src/tunerfinder.h
@@ -51,6 +69,7 @@ qt_add_qml_module(zapper URI Zapper VERSION 1.0 QML_FILES
     RESOURCES assets/GoogleSansFlex.ttf)
 target_link_libraries(zapper PRIVATE zappercore Qt6::Gui Qt6::Qml Qt6::Quick Qt6::OpenGL
     Qt6::DBus Qt6::Concurrent PkgConfig::MPV PkgConfig::SDL3 PkgConfig::XTST)
+endif()
 
 enable_testing()
 qt_add_executable(test_core tests/test_core.cpp)
@@ -64,10 +83,20 @@ target_link_libraries(test_recorder PRIVATE zappercore Qt6::Test)
 qt_add_executable(scan EXCLUDE_FROM_ALL tests/scan.cpp)
 target_link_libraries(scan PRIVATE zappercore)
 add_test(NAME recorder COMMAND test_recorder)
+if(ZAPPER_RECORDER)
+qt_add_executable(test_server tests/test_server.cpp)
+target_link_libraries(test_server PRIVATE zapperserver Qt6::Test)
+add_test(NAME server-recorder COMMAND test_server)
+endif()
 
+if(ZAPPER_APP)
 install(TARGETS zapper)
 install(FILES data/${APP_ID}.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES data/${APP_ID}.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 install(FILES data/${APP_ID}.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES licenses/GoogleSansFlex-OFL.txt licenses/MaterialSymbols-LICENSE.txt
     DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/${APP_ID})
+endif()
+if(ZAPPER_RECORDER AND NOT ZAPPER_APP)
+install(TARGETS zapper-recorder)
+endif()
