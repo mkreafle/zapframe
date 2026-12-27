@@ -776,7 +776,7 @@ void Backend::placeRecordings()
     static constexpr int margins[][2] = {{0, 0}, {60, 180}, {120, 300}, {300, 900}};
     const auto &m = margins[recordingsMargin()];
     m_recorder.setSettings({recordingsFolder(), s.value("user").toString(), s.value("password").toString(),
-                            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/unsaved-recordings", m[0], m[1]});
+                            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/unsaved-recordings", m[0], m[1], markCommercials()});
 }
 
 Session::Stream Backend::stream(int id) const
@@ -875,11 +875,14 @@ QVariantMap Backend::recording(const QString &id) const
     if (!r)
         return {};
     const Programme &p = r->programme;
+    QVariantList breaks;
+    for (const auto &[from, to] : r->breaks)
+        breaks << QVariantMap{{"from", from}, {"to", to}};
     static const char *const states[] = {"planned", "running", "finishing", "waiting", "done", "failed"};
     return {{"id", r->id}, {"source", r->source}, {"channel", r->channel}, {"num", r->number}, {"name", r->name}, {"title", p.title},
             {"subtitle", Epg::episodeLine(p)}, {"desc", p.desc}, {"start", p.start}, {"stop", p.stop}, {"film", Library::isFilm(p)},
             {"image", p.image.isEmpty() ? p.poster : p.image}, {"state", states[r->state]}, {"problem", r->problem}, {"size", r->size},
-            {"began", r->began}, {"ended", r->ended}, {"position", r->position}, {"series", r->series}, {"path", r->path}};
+            {"began", r->began}, {"ended", r->ended}, {"position", r->position}, {"series", r->series}, {"path", r->path}, {"breaks", breaks}, {"scanned", r->scanned}};
 }
 
 QVariantList Backend::recordings() const

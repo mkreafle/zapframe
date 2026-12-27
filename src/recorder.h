@@ -27,6 +27,7 @@ public:
         QString address, user, password; // of the library: a folder or a network share
         QString spare; // folder on this device for when the library can't be reached
         int before = 60, after = 180; // seconds recorded around the programme
+        bool markBreaks = true; // look for commercials afterwards
         int patience = 20000; // ms to wait for the library before going to the spare folder
     };
     explicit Recorder(const QString &file, QObject *parent = nullptr); // the plan is kept in this file
@@ -58,6 +59,8 @@ signals:
 
 private:
     struct Job;
+    struct Scan;
+    void scanNext();
     Recording *get(const QString &id);
     void tick();
     void begin(Recording &r);
@@ -73,5 +76,6 @@ private:
     QStringList m_known; // episode keys already recorded
     QHash<QString, std::shared_ptr<Job>> m_jobs;
     QTimer m_tick, m_save;
-    qint64 m_retryAt = 0;
+    std::unique_ptr<Scan> m_scan;
+    qint64 m_retryAt = 0, m_scanAt = 0;
 };

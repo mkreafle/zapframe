@@ -247,6 +247,61 @@ private slots:
         QVERIFY2(rec.find(id)->problem.contains("can't be recorded"), qPrintable(rec.find(id)->problem));
     }
 
+    void breaks()
+    {
+        using B = AdBreaks::Breaks;
+        QCOMPARE(AdBreaks::find({}, 3600), B{});
+        QCOMPARE(AdBreaks::find({600.3, 630.2, 660.3, 675.3, 735.2, 1500}, 3600), (B{{600.3, 735.2}})); // 30, 30, 15 and 60 s
+        QCOMPARE(AdBreaks::find({600, 612.6, 641, 1500}, 3600), B{}); // dark scenes
+        QCOMPARE(AdBreaks::find({600, 630}, 3600), B{}); // one spot is no break
+        QCOMPARE(AdBreaks::find({600, 630, 660, 668.3, 698.3, 728.3}, 3600), (B{{600, 728.3}})); // with something odd inside
+        QCOMPARE(AdBreaks::find({20, 50, 80, 900}, 3600), (B{{0, 80}})); // the recording began in a break
+        QCOMPARE(AdBreaks::find({1000, 1030, 1060, 2000, 2030, 2060}, 3600).size(), 2);
+        AdBreaks::Result r;
+        r.length = 100; r.rate = 29.97; r.breaks = {{10, 70.5}};
+        QCOMPARE(AdBreaks::edl(r), "10.00\t70.50\t3\n");
+        QVERIFY(AdBreaks::frames(r).startsWith("FILE PROCESSING COMPLETE   2997 FRAMES AT  2997\n-------------------\n299\t2112\n"));
+        std::atomic_bool stop = false; // something that is no video
+        QFile f(m_dir.filePath("no.ts"));
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(QByteArray(100000, 'x')));
+        f.close();
+        QVERIFY(!AdBreaks::scan(*Storage::open(m_dir.path(), {}, {})->open("no.ts", Storage::Read), stop).ok);
+    }
+
+    void scanning() // of a recording that is done, with files next to it
+    {
+        const QString d = fresh();
+        QDir().mkpath(d + "/library/Movies/X");
+        const QStringList spots{"30", "30", "30", "40"};
+        QStringList args{"-v", "error"};
+        QString graph;
+        int n = 0;
+        const auto add = [&](const QString &v, const QString &a) { args << "-f" << "lavfi" << "-i" << v << "-f" << "lavfi" << "-i" << a; graph += QStringLiteral("[%1:v][%2:a]").arg(n).arg(n + 1); n += 2; };
+        for (const QString &t : spots) {
+            add("testsrc2=s=160x120:r=25:d=" + t, "sine=r=48000:d=" + t);
+            add("color=black:s=160x120:r=25:d=0.4", "anullsrc=r=48000:cl=mono:d=0.4");
+        }
+        args << "-filter_complex" << graph + QStringLiteral("concat=n=%1:v=1:a=1[v][a]").arg(n / 2) << "-map" << "[v]" << "-map" << "[a]" << "-c:v" << "mpeg2video" << "-c:a" << "mp2" << "-f" << "mpegts" << d + "/library/Movies/X/X.ts";
+        QProcess ffmpeg;
+        ffmpeg.start("ffmpeg", args);
+        if (!ffmpeg.waitForStarted())
+            QSKIP("needs ffmpeg");
+        QVERIFY(ffmpeg.waitForFinished(20000) && !ffmpeg.exitCode());
+        Recording r;
+        r.id = "x"; r.state = Recording::Done; r.path = "Movies/X/X"; r.programme.title = "X";
+        QFile f(d + "/plan.json");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(QJsonObject{{"recordings", QJsonArray{r.toJson()}}}).toJson());
+        f.close();
+        Recorder rec(d + "/plan.json");
+        rec.setSettings(settings(d));
+        QTRY_VERIFY_WITH_TIMEOUT(rec.find("x")->scanned, 15000);
+        QCOMPARE(rec.find("x")->breaks.size(), 1);
+        QVERIFY(qAbs(rec.find("x")->breaks[0].second - 91.2) < 0.5); // three times 30.4
+        QCOMPARE(files(d + "/library"), (QStringList{"Movies/X/X.edl", "Movies/X/X.ts", "Movies/X/X.txt"}));
+        QVERIFY(Recording::fromJson(rec.find("x")->toJson()).scanned);
+    }
+
     void series()
     {
         const QString d = fresh();

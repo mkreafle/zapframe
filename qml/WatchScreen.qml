@@ -197,6 +197,14 @@ FocusScope {
                 readonly property real part: Math.max(0, Math.min(1, (watch.player.position - watch.player.oldest) / Math.max(1, watch.player.newest - watch.player.oldest)))
                 Rectangle { width: parent.width; height: 6; radius: 3; anchors.verticalCenter: parent.verticalCenter; color: Theme.outline }
                 Rectangle { width: parent.width * parent.part; height: 6; radius: 3; anchors.verticalCenter: parent.verticalCenter; color: Theme.primary }
+                Repeater { // commercials
+                    model: watch.film ? watch.info.now.breaks ?? [] : []
+                    Rectangle {
+                        required property var modelData
+                        x: parent.width * modelData.from / Math.max(1, watch.player.newest); width: parent.width * (modelData.to - modelData.from) / Math.max(1, watch.player.newest)
+                        height: 6; radius: 3; anchors.verticalCenter: parent.verticalCenter; color: "#e6c36a"; opacity: 0.8
+                    }
+                }
                 Rectangle { x: (parent.width - width) * parent.part; width: 14; height: 14; radius: 7; color: Theme.primary }
                 MouseArea {
                     anchors { fill: parent; margins: -8 }

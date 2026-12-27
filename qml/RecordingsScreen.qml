@@ -184,7 +184,8 @@ FocusScope {
             Label {
                 width: parent.width; wrapMode: Text.WordWrap; color: Theme.primary; font.pixelSize: 17; lineHeight: 1.2
                 text: page.one ? Theme.day(page.one.start) + ", " + Theme.span(page.one) + "\n" + page.one.num + "  " + page.one.name
-                    + (page.one.began && page.one.ended ? "\n" + page.length(page.one.ended - page.one.began) + ", " + page.bytes(page.one.size) : "") : ""
+                    + (page.one.began && page.one.ended ? "\n" + page.length(page.one.ended - page.one.began) + ", " + page.bytes(page.one.size) : "")
+                    + (page.one.breaks.length ? "\n" + page.one.breaks.length + (page.one.breaks.length === 1 ? " commercial break marked" : " commercial breaks marked") : "") : ""
             }
             Label { width: parent.width; wrapMode: Text.WordWrap; visible: text; text: page.one?.problem ?? ""; color: Theme.error; font.pixelSize: 17 }
             Label {

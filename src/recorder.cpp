@@ -258,6 +258,58 @@ struct Recorder::Job
     }
 };
 
+// Looks for commercials, one recording at a time and only with what the computer has to spare.
+struct Recorder::Scan
+{
+    QString id;
+    std::atomic_bool stop = false;
+    bool reached = false; // the file, that is
+    AdBreaks::Result result;
+    std::unique_ptr<QThread> thread;
+    ~Scan()
+    {
+        stop = true;
+        if (thread)
+            thread->wait();
+    }
+};
+
+void Recorder::scanNext()
+{
+    if (m_scan || !m_settings.markBreaks || now() < m_scanAt)
+        return;
+    const auto it = std::find_if(m_list.cbegin(), m_list.cend(), [](const Recording &r) { return r.state == Recording::Done && !r.scanned; });
+    if (it == m_list.cend())
+        return;
+    m_scan = std::make_unique<Scan>();
+    m_scan->id = it->id;
+    m_scan->thread.reset(QThread::create([s = m_scan.get(), path = it->path, set = m_settings] {
+        const auto storage = Storage::open(set.address, set.user, set.password);
+        const auto file = storage ? storage->open(path + u".ts", Storage::Read) : nullptr;
+        s->reached = bool(file);
+        if (!file)
+            return;
+        s->result = AdBreaks::scan(*file, s->stop);
+        if (s->stop || s->result.breaks.isEmpty())
+            return;
+        storage->writeAll(path + u".edl", AdBreaks::edl(s->result));
+        storage->writeAll(path + u".txt", AdBreaks::frames(s->result));
+    }));
+    connect(m_scan->thread.get(), &QThread::finished, this, [this, s = m_scan.get()] {
+        if (m_scan.get() != s)
+            return;
+        const auto done = std::move(m_scan);
+        if (!done->reached)
+            m_scanAt = now() + 300; // perhaps the storage is back then
+        else if (Recording *r = get(done->id); r && !done->stop) {
+            r->scanned = true;
+            r->breaks = done->result.breaks;
+            changedLater();
+        }
+    });
+    m_scan->thread->start(QThread::IdlePriority);
+}
+
 Recorder::Recorder(const QString &file, QObject *parent) : QObject(parent), m_file(file)
 {
     QFile f(file);
@@ -284,6 +336,7 @@ Recorder::Recorder(const QString &file, QObject *parent) : QObject(parent), m_fi
 
 Recorder::~Recorder()
 {
+    m_scan.reset();
     // What is running stays marked as running, and goes on in the same file if Zapper is back in time.
     for (const auto &job : std::as_const(m_jobs)) {
         job->thread->disconnect(this);
@@ -390,6 +443,8 @@ void Recorder::remove(const QString &id, bool files)
     Recording *r = get(id);
     if (!r || m_jobs.contains(id))
         return;
+    if (m_scan && m_scan->id == id)
+        m_scan.reset(); // lets go of the file
     const Recording gone = *r;
     m_list.removeIf([&](const Recording &x) { return x.id == id; });
     if (!gone.spare.isEmpty())
@@ -671,6 +726,7 @@ void Recorder::tick()
             due << r.id;
         }
     }
+    scanNext();
     for (const QString &id : std::as_const(due))
         if (Recording *r = get(id))
             begin(*r);

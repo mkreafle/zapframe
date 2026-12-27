@@ -1,4 +1,5 @@
 #pragma once
+#include "adbreaks.h"
 #include "epg.h"
 #include "session.h"
 #include <QJsonObject>
@@ -24,6 +25,8 @@ struct Recording
     qint64 size = 0;
     qint64 began = 0, ended = 0;
     qint64 finished = 0; // when it was put into the library
+    AdBreaks::Breaks breaks; // commercials, in seconds
+    bool scanned = false; // for these
     int position = 0; // seconds, where somebody stopped watching it
 
     bool active() const { return state == Running || state == Finishing; }

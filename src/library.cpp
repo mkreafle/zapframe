@@ -15,6 +15,11 @@ QJsonObject Recording::toJson() const
         {"image", p.image}, {"poster", p.poster}, {"date", p.date}, {"programme", p.id}, {"rating", p.rating}, {"new", p.fresh},
         {"series", series}, {"state", int(state)}, {"problem", problem}, {"path", path}, {"temporary", temporary}, {"spare", spare}, {"base", base}, {"size", size},
         {"began", began}, {"ended", ended}, {"finished", finished}, {"position", position}};
+    QJsonArray marks;
+    for (const auto &[from, to] : breaks)
+        marks << from << to;
+    if (scanned)
+        o["breaks"] = marks;
     for (auto it = o.begin(); it != o.end();) // keeps the file small
         it = it->isString() && it->toString().isEmpty() ? o.erase(it) : std::next(it);
     return o;
@@ -35,6 +40,10 @@ Recording Recording::fromJson(const QJsonObject &o)
     r.series = s("series"); r.state = State(qBound(0, o.value(u"state").toInt(), int(Failed))); r.problem = s("problem");
     r.path = s("path"); r.temporary = s("temporary"); r.spare = s("spare"); r.base = o.value(u"base").toInteger(-1); r.size = o.value(u"size").toInteger();
     r.began = o.value(u"began").toInteger(); r.ended = o.value(u"ended").toInteger(); r.finished = o.value(u"finished").toInteger(); r.position = o.value(u"position").toInt();
+    r.scanned = o.contains(u"breaks");
+    const QJsonArray marks = o.value(u"breaks").toArray();
+    for (qsizetype i = 0; i + 1 < marks.size(); i += 2)
+        r.breaks << qMakePair(marks[i].toDouble(), marks[i + 1].toDouble());
     return r;
 }
 

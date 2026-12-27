@@ -57,6 +57,7 @@ class Backend : public QObject
     Q_PROPERTY(int recordingsPlace READ recordingsPlace WRITE setRecordingsPlace NOTIFY preferencesChanged) // 1 this device, 2 a share
     Q_PROPERTY(QString recordingsFolder READ recordingsFolder NOTIFY preferencesChanged)
     Q_PROPERTY(int recordingsMargin READ recordingsMargin WRITE setRecordingsMargin NOTIFY preferencesChanged) // 0 none to 3 long
+    Q_PROPERTY(bool markCommercials READ markCommercials WRITE setMarkCommercials NOTIFY preferencesChanged)
     Q_PROPERTY(int hiddenCount READ hiddenCount NOTIFY hiddenChanged)
     Q_PROPERTY(QString version READ version CONSTANT)
 public:
@@ -101,6 +102,8 @@ public:
     QString recordingsFolder() const; // or the share's address
     int recordingsMargin() const { return qBound(0, m_settings.value("recordings/margin", 1).toInt(), 3); }
     void setRecordingsMargin(int v) { set("recordings/margin", v); placeRecordings(); }
+    bool markCommercials() const { return m_settings.value("recordings/markCommercials", true).toBool(); }
+    void setMarkCommercials(bool v) { set("recordings/markCommercials", v); placeRecordings(); }
     QString shareProblem() const { return m_shareProblem; }
     bool shareBusy() const { return m_shareBusy; }
     // which is "rewind" or "recordings"
