@@ -118,6 +118,11 @@ class Tv(private val activity: Activity, private val view: PlayerView) : Player.
     }
     private fun progressive(from: androidx.media3.datasource.DataSource.Factory) = ProgressiveMediaSource.Factory(from, DefaultExtractorsFactory().setTsExtractorTimestampSearchBytes(1800 * 188))
         .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0)).createMediaSource(MediaItem.fromUri(if (recorded) file else "tape://live"))
+    /** What is left when the app was killed: up to 3 GB, so it goes as soon as the app is opened again. */
+    init {
+        File(activity.cacheDir, "live").let { it.renameTo(File(it.path + "-" + System.currentTimeMillis())) } // out of the way of a new tape
+        Thread { activity.cacheDir.listFiles { f -> f.name.startsWith("live-") }?.forEach { it.deleteRecursively() } }.start()
+    }
     private fun startTape() {
         val limit = (Runtime.getRuntime().maxMemory() / 5).coerceIn(24L shl 20, 96L shl 20)
         val dir = if (rewind == Rewind.MEMORY) null else File(activity.cacheDir, "live")
