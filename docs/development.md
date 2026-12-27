@@ -38,7 +38,8 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
   the reason is in the stream's `X-HDHomeRun-Error` header.
 - **Steam Frame decoder.** `/dev/video-dec0`, reached through FFmpeg's `v4l2m2m`. mpv's `auto-safe` never
   tries it, so `src/player.cpp` names it when the device is accessible. It fails to start if the picture
-  size is unknown when it opens, hence the longer stream analysis there; any failure falls back to
+  size is unknown when it opens, and waits for ever, with Zapper, when it gets much from before the first key frame. So live
+  channels begin at one (`Tape::nextKey`), and so do recordings; any failure falls back to
   software. The device is not in the default permissions because that needs `--device=all`.
 - **Playlists are untrusted.** mpv can open local files and devices by address, so `src/m3u.cpp` only lets
   streaming schemes through. Channel ids are a hash of the guide id and name, because addresses change.

@@ -200,8 +200,8 @@ Player::Player(QQuickItem *parent)
         {"osd-level", "0"}, {"load-scripts", "no"},
         {"user-agent", "Zapper/" APP_VERSION}, {"network-timeout", "45"}, // the watchdog is quicker
         // Streams with unknown data tracks are otherwise studied for many seconds before they start.
-        // The Frame's decoder fails if the picture size isn't known when it opens, so it gets longer.
-        {"demuxer-lavf-analyzeduration", hasFrameDecoder() ? "5" : "1"},
+        // The Frame's decoder needs the picture size when it opens, which it has by then because of toKey.
+        {"demuxer-lavf-analyzeduration", "1"},
         {"cache", "yes"}, {"demuxer-max-bytes", "64MiB"}, {"demuxer-max-back-bytes", "8MiB"},
         // Start after a short buffer; Wi-Fi hiccups on a handheld are then invisible.
         {"cache-pause-initial", "yes"}, {"cache-pause-wait", "1"},
