@@ -130,6 +130,8 @@ modules:
           - sed -i 's/share_access = SMB2_FILE_SHARE_READ | SMB2_FILE_SHARE_WRITE;/share_access = SMB2_FILE_SHARE_READ | SMB2_FILE_SHARE_WRITE | SMB2_FILE_SHARE_DELETE;/' lib/libsmb2.c
 
   - name: zapframe
+    post-install: # Steam shortcuts from before the new name start this one
+      - ln -s zapframe /app/bin/zapper
     buildsystem: cmake-ninja
     builddir: true
     config-opts:
