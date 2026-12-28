@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 FocusScope {
     id: settings
@@ -38,7 +38,7 @@ FocusScope {
             note: (monitorAt ? "Full screen uses this one: " + monitors[monitorAt].info + "." : monitors[0].info) }] : []),
         { key: "hw", kind: "switch", name: "Hardware Decoding", on: backend.hardwareDecoding, note: "Saves battery. Turn off if the picture is garbled." + (streamInfo ? "\nNow playing: " + streamInfo : "") },
         ...(backend.source !== "iptv" ? [] : [{ key: "format", kind: "choice", name: "Stream Format", options: ["MPEG-TS", "HLS"], at: backend.format === "ts" ? 0 : 1, note: "MPEG-TS starts faster. The other one is tried automatically if a channel keeps failing. Applies from the next channel change." }]),
-        { key: "discord", kind: "choice", name: "Show on Discord", options: ["Off", "Zapper Only", "Channel"], at: backend.discord,
+        { key: "discord", kind: "choice", name: "Show on Discord", options: ["Off", "Zapframe Only", "Channel"], at: backend.discord,
             note: ["Lets your Discord friends see that you are watching TV.", "Friends see that you are watching, but not what.", "Friends see the channel, the programme and what it is about."][backend.discord]
                 + (backend.discord ? discord.connected ? "\nConnected to Discord." : "\nDiscord isn't running on this device, or can't be reached." : "") },
         { key: "rewind", kind: "choice", name: "Rewind Space", options: ["Memory", "This Device", "Network"], at: backend.rewindPlace,
@@ -49,7 +49,7 @@ FocusScope {
         ...(backend.rewindPlace ? [{ key: "size", kind: "choice", name: "Rewind Limit", options: sizes.map(s => s + " GB"), at: sizeAt, note: "The oldest part is deleted when this is full. " + sizes[sizeAt] + " GB is about " + Math.round(sizes[sizeAt] / 8) + " to " + Math.round(sizes[sizeAt] / 2) + " hours of HD." }] : []),
         ...(backend.rewindPlace === 2 ? [{ key: "share", kind: "action", name: "Change Rewind Share", note: rewindShare }] : []),
         backend.hasRecorder ? { key: "recorder", kind: "action", name: "Recorder", note: backend.recorderInfo + "\nIt records everything you choose, also while this device is off." }
-            : { key: "recorder", kind: "action", name: "Add a Recorder", note: "Zapper Recorder runs on a server, such as Unraid, and records while your devices are off." + (backend.recorderFound ? "\nThere is one at " + host(backend.recorderFound) + "." : "") },
+            : { key: "recorder", kind: "action", name: "Add a Recorder", note: "Zapframe Recorder runs on a server, such as Unraid, and records while your devices are off." + (backend.recorderFound ? "\nThere is one at " + host(backend.recorderFound) + "." : "") },
         ...(backend.hasRecorder ? [] : [{ key: "recordings", kind: "choice", name: "Recordings Folder", options: ["This Device", "Network"], at: backend.recordingsPlace - 1,
             note: backend.recordingsFolder + "\nHD takes about 2 to 8 GB an hour. Recording stops while there is less than 1 GB free on this device." }]),
         ...(backend.recordingsPlace === 2 && !backend.hasRecorder ? [{ key: "recshare", kind: "action", name: "Change Recordings Share", note: recordingsShare + "\nIf it can't be reached, recordings are kept on this device until it is back." }] : []),

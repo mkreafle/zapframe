@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // Text field. Typing works directly; A or a tap asks for the on-screen keyboard.
 FocusScope {

@@ -4,7 +4,7 @@
 #include <QTcpServer>
 #include <QUdpSocket>
 
-// The recorder that runs by itself: Zapper on other devices finds it, pairs with it, and then plans and plays
+// The recorder that runs by itself: Zapframe on other devices finds it, pairs with it, and then plans and plays
 // recordings over plain HTTP with a token. It never gives away the logins it was sent.
 class Server : public QObject
 {

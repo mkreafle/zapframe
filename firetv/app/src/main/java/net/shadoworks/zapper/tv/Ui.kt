@@ -633,7 +633,7 @@ class Ui(context: Context, private val store: Store, private val tv: Tv, private
         if (recorder.active) add(Item("Recorder", recorder.info + "\nIt records everything you choose, also while this device is off.") { setUpRecorder() })
         if (recorder.active && recorder.reached) add(Item("Convert Recordings", if (recorder.state.convert) "New recordings become MP4 files once they are finished, or MKV if the channel's format doesn't fit into MP4. Picture and sound stay the same."
             else "Recordings stay as the channel sent them, in TS files.", if (recorder.state.convert) "MP4" else "Off") { recorder.post("/settings", JSONObject().put("convert", !recorder.state.convert), ::tell) })
-        if (!recorder.active) add(Item("Add a Recorder", "Zapper Recorder runs on a server, such as Unraid, and records while your devices are off." + if (recorder.found.isEmpty()) "" else "\nThere is one at ${Recordings.host(recorder.found)}.") { setUpRecorder() })
+        if (!recorder.active) add(Item("Add a Recorder", "Zapframe Recorder runs on a server, such as Unraid, and records while your devices are off." + if (recorder.found.isEmpty()) "" else "\nThere is one at ${Recordings.host(recorder.found)}.") { setUpRecorder() })
         if (store.source == "iptv") add(Item("Stream Format", "MPEG-TS starts faster. The other one is tried automatically if a channel keeps failing. Applies from the next channel change.", if (store.format == "ts") "MPEG-TS" else "HLS") { store.format = if (store.format == "ts") "m3u8" else "ts" })
         if (store.channels.isNotEmpty()) add(Item("Hide Channels", "Leave out the channels you don't watch." + if (store.hidden.isEmpty()) "" else " ${store.channels.size - store.shown.size} hidden now.") {
             hiding = true; hideRow = store.channels.indexOfFirst { it.id == current }.coerceAtLeast(0)
@@ -771,7 +771,7 @@ class Ui(context: Context, private val store: Store, private val tv: Tv, private
     private fun whenOn(e: Entry) = if (e.start == 0L) "" else if (later(e)) starts(e.start) else "On now, until ${clock(e.stop)}"
     private fun drawHits() = with(pen) {
         val found = category == "search"
-        text(if (!found) "Zapper reminds you while it is open, half a minute before the start." else if (finding && hits.isEmpty()) "Searching…"
+        text(if (!found) "Zapframe reminds you while it is open, half a minute before the start." else if (finding && hits.isEmpty()) "Searching…"
             else (if (hits.size == 200) "The first 200 results" else "${hits.size} result${if (hits.size == 1) "" else "s"}") + " for “$search”", 168f, 124f, 16f, Theme.dim, most = 1000f)
         if (hits.isEmpty()) { if (!finding) block("Nothing matches.\nThe search covers channels and the guide's programmes.", 295f, 340f, 800f, 21f, Theme.dim, centre = true); return@with }
         val top = hitScroll.step(); val focus = zone == "list"
@@ -889,7 +889,7 @@ class Ui(context: Context, private val store: Store, private val tv: Tv, private
             box(x, 58f, w, 46f, 14f, if (focus) Theme.primary else if (on) Theme.secondary else Theme.high); val ink = if (focus) Theme.ink else if (on) Theme.secondaryInk else Theme.dim
             if (on) icon("check", x + 26, 81f, 22f, ink); text(name, x + if (on) 44 else 19, 81f, 18f, ink, true); x += w + 10
         }
-        if (!recorder.active) { block("Recordings are made by Zapper Recorder, a small program for a server such as Unraid. It records while your devices are off, and every device can play what it has.\n\nPress OK to add it here.", 295f, 280f, 800f, 21f, Theme.dim, centre = true); return@with }
+        if (!recorder.active) { block("Recordings are made by Zapframe Recorder, a small program for a server such as Unraid. It records while your devices are off, and every device can play what it has.\n\nPress OK to add it here.", 295f, 280f, 800f, 21f, Theme.dim, centre = true); return@with }
         text(recorder.info, 168f, 124f, 16f, if (recorder.reached) Theme.dim else Theme.error, most = 1000f)
         val n = recRows()
         if (n == 0) { block(when (tab) { 0 -> "Nothing recorded yet. Choose a programme in the guide, or Record in the options while you watch."; 1 -> "Nothing scheduled. Choose a later programme in the guide to record it."; else -> "No series." }, 295f, 340f, 800f, 21f, Theme.dim, centre = true); return@with }

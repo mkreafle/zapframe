@@ -1,17 +1,17 @@
-# Zapper for TV
+# Zapframe for TV
 
 Live TV from an Xtream Codes server, an M3U playlist or an HDHomeRun. A native Android app with the look of
-[Zapper for Linux](../README.md).
+[Zapframe for Linux](../README.md).
 
 | Device | |
 |---|---|
 | Fire TV sticks, Fire OS 6 or newer | Tested on a Fire TV Stick HD, 4K and 4K Max |
-| Google TV and Android TV 7.1 or newer: Chromecast with Google TV, NVIDIA Shield | Should work, but only tried in an emulator so far. [Tell us](https://github.com/mkreafle/zapper/issues) how it goes |
+| Google TV and Android TV 7.1 or newer: Chromecast with Google TV, NVIDIA Shield | Should work, but only tried in an emulator so far. [Tell us](https://github.com/mkreafle/zapframe/issues) how it goes |
 | Fire TV sticks with Vega OS, the newest ones | Doesn't run. Look under **Settings > My Fire TV > About** |
 
 ## Install
 
-The file is `zapper-firetv.apk` from the [latest release](https://github.com/mkreafle/zapper/releases/latest), the same one for every
+The file is `zapframe-firetv.apk` from the [latest release](https://github.com/mkreafle/zapframe/releases/latest), the same one for every
 device. Newer versions install the same way and keep your login and favourites.
 
 ### Google TV and NVIDIA Shield
@@ -25,9 +25,9 @@ No computer needed. Menu names differ a little between versions.
    - **Shield:** turn on Downloader under **Settings > Device Preferences > Security & restrictions > Unknown sources**.
 3. Open Downloader and enter this address, then choose **Install**:
 
-       https://github.com/mkreafle/zapper/releases/latest/download/zapper-firetv.apk
+       https://github.com/mkreafle/zapframe/releases/latest/download/zapframe-firetv.apk
 
-4. Turn Downloader off again under Unknown sources. Zapper is with your other apps.
+4. Turn Downloader off again under Unknown sources. Zapframe is with your other apps.
 
 ### Fire TV, from a computer
 
@@ -36,7 +36,7 @@ No computer needed. Menu names differ a little between versions.
 3. On a computer with [adb](https://developer.android.com/tools/releases/platform-tools), and accepting the question on the TV:
 
        adb connect <the stick's address>
-       adb install -r zapper-firetv.apk
+       adb install -r zapframe-firetv.apk
 
 Turn ADB Debugging off again afterwards.
 
@@ -61,7 +61,7 @@ Arrows, Select and Back are enough for everything, so the short remotes of Googl
 | Play/Pause | Pause | Favourite | Favourite |
 
 Search, reminders, the sleep timer and hidden channels work as described in the [main guide](../README.md#search-reminders-sleep-timer-and-hidden-channels).
-Reminders appear while Zapper is open.
+Reminders appear while Zapframe is open.
 
 ## Pause and rewind live TV
 
@@ -74,9 +74,9 @@ Channels that only come as HLS (`.m3u8`) can't be paused.
 
 ## Recording
 
-The device doesn't record by itself: it has little room, and it sleeps when the TV is off. Zapper Recorder on a server does it,
+The device doesn't record by itself: it has little room, and it sleeps when the TV is off. Zapframe Recorder on a server does it,
 and every device sees the same schedule and recordings. Choose **Add a Recorder** in Settings, then type the pairing code, which
-is in the recorder's log and on every Zapper that is paired already (**Settings > Recorder > Add Another Device**).
+is in the recorder's log and on every Zapframe that is paired already (**Settings > Recorder > Add Another Device**).
 [How to set up the recorder](../docs/recorder.md).
 
 ## Building
@@ -104,6 +104,6 @@ release's key, so a release can be installed over them and keeps the login. Rele
 
 ## License
 
-GPL-3.0-or-later, like the rest of Zapper. Uses AndroidX Media3 (Apache 2.0) and
+GPL-3.0-or-later, like the rest of Zapframe. Uses AndroidX Media3 (Apache 2.0) and
 [Jellyfin's build of its FFmpeg decoder](https://github.com/jellyfin/jellyfin-androidx-media) (GPL 3) for Dolby sound.
 The font is Google Sans Flex (OFL) and the icons are Material Symbols (Apache 2.0).

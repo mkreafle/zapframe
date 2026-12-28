@@ -2,7 +2,7 @@ id: net.shadoworks.Zapper
 runtime: org.kde.Platform
 runtime-version: '6.11'
 sdk: org.kde.Sdk
-command: zapper
+command: zapframe
 
 finish-args:
   - --share=network
@@ -16,7 +16,7 @@ finish-args:
   # Which real controller is behind Steam's virtual one, for the right button labels.
   - --filesystem=xdg-data/Steam/config/virtualgamepadinfo.txt:ro
   # Recordings, where other programs find them too.
-  - --filesystem=xdg-videos/Zapper:create
+  - --filesystem=xdg-videos/Zapframe:create
   # Discord's local socket, for showing what is on. Off unless the user turns it on.
   - --filesystem=xdg-run/discord-ipc-0
   - --filesystem=xdg-run/app/com.discordapp.Discord:create
@@ -129,7 +129,7 @@ modules:
         commands:
           - sed -i 's/share_access = SMB2_FILE_SHARE_READ | SMB2_FILE_SHARE_WRITE;/share_access = SMB2_FILE_SHARE_READ | SMB2_FILE_SHARE_WRITE | SMB2_FILE_SHARE_DELETE;/' lib/libsmb2.c
 
-  - name: zapper
+  - name: zapframe
     buildsystem: cmake-ninja
     builddir: true
     config-opts:

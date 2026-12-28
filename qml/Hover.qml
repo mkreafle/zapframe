@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // Lights up what it covers while the mouse is on it. Clicks pass through.
 Rectangle {

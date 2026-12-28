@@ -13,7 +13,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.util.LruCache
 
-/** Material 3 dark, the same tones as Zapper on Linux. */
+/** Material 3 dark, the same tones as Zapframe on Linux. */
 object Theme {
     private fun c(rgb: Long) = (0xff000000 or rgb).toInt()
     val surface = c(0x111418); val low = c(0x191c20); val container = c(0x1d2024); val high = c(0x272a2f)

@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // Button legend. Each entry is [controller button, keyboard key, meaning, keys]. With a mouse they are
 // buttons that press the key; where there are two, the left half is the first.

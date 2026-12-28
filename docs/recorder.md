@@ -1,9 +1,9 @@
-# Zapper Recorder
+# Zapframe Recorder
 
 A small program for a server that is always on, such as Unraid. It records while your other devices are off, and every
-Zapper you pair with it, on Linux or on a TV, sees the same schedule and recordings and can play them.
+Zapframe you pair with it, on Linux or on a TV, sees the same schedule and recordings and can play them.
 
-Without a server, Zapper on Linux can [record by itself](../README.md#recording), as long as it is open. The TV app always
+Without a server, Zapframe on Linux can [record by itself](../README.md#recording), as long as it is open. The TV app always
 needs the recorder.
 
 You need a server that runs Docker containers, on the same network as your devices, and room for the recordings: about 2 to
@@ -14,10 +14,10 @@ You need a server that runs Docker containers, on the same network as your devic
 1. Open a terminal in Unraid (the `>_` button at the top) and download the template:
 
    ```sh
-   wget -O /boot/config/plugins/dockerMan/templates-user/my-zapper-recorder.xml https://raw.githubusercontent.com/mkreafle/zapper/main/docker/unraid.xml
+   wget -O /boot/config/plugins/dockerMan/templates-user/my-zapframe-recorder.xml https://raw.githubusercontent.com/mkreafle/zapframe/main/docker/unraid.xml
    ```
 
-2. On the **Docker** page choose **Add Container**, and pick **zapper-recorder** under **Template**.
+2. On the **Docker** page choose **Add Container**, and pick **zapframe-recorder** under **Template**.
 3. Set **Recordings** to a folder for them, such as `/mnt/user/media/tv-recordings`. **Settings** can stay as it is.
 4. Choose **Apply**.
 5. Click the container's icon and choose **WebUI**. The page shows the pairing code until the first device is paired. Later codes are on
@@ -29,8 +29,8 @@ With Docker Compose:
 
 ```yaml
 services:
-  zapper-recorder:
-    image: ghcr.io/mkreafle/zapper-recorder:latest
+  zapframe-recorder:
+    image: ghcr.io/mkreafle/zapframe-recorder:latest
     network_mode: host
     restart: unless-stopped
     environment:
@@ -42,17 +42,17 @@ services:
       - /path/to/recordings:/recordings
 ```
 
-The pairing code is on the page `http://<server>:47853` until the first device is paired, and in `docker compose logs zapper-recorder`.
+The pairing code is on the page `http://<server>:47853` until the first device is paired, and in `docker compose logs zapframe-recorder`.
 
 ## Pair your devices
 
-1. In Zapper, open **Settings > Add a Recorder**. The recorder's address is filled in if Zapper found it on the network.
+1. In Zapframe, open **Settings > Add a Recorder**. The recorder's address is filled in if Zapframe found it on the network.
    Otherwise type the address of the server.
 2. Enter the pairing code.
 3. On the first device, choose **Send It My TV Sources**. The recorder needs your IPTV login, playlist and HDHomeRun address
    to record by itself.
 
-You can pair as many devices as you like. The code works once. For the next device, find the new one on any paired Zapper under
+You can pair as many devices as you like. The code works once. For the next device, find the new one on any paired Zapframe under
 **Settings > Recorder > Add Another Device**, or in the log. **Remove a Device** in the same place shuts one out.
 
 Changed your login or added a source? Choose **Settings > Recorder > Send It My TV Sources** again.
@@ -69,9 +69,9 @@ That is all. The recorder tells paired devices its Tailscale address, and they c
 again. The first time, that can take half a minute.
 
 To pair a device while away, type the recorder's Tailscale name or address, because it can't be found by itself there. The address is in the
-recorder's log ("Away from home") and under **Settings > Recorder > Add Another Device** on a paired Zapper.
+recorder's log ("Away from home") and under **Settings > Recorder > Add Another Device** on a paired Zapframe.
 
-- If the recorder's log doesn't show an address, set `ZAPPER_ADDRESS` to it, see [Settings](#settings).
+- If the recorder's log doesn't show an address, set `ZAPFRAME_ADDRESS` to it, see [Settings](#settings).
 - This is only about the recorder. To watch live TV away from home, your IPTV server's address must work there as well.
 - The recorder uses the TV addresses that your devices send it, so those have to work on the server. An address from home does. A Tailscale name may not work
   inside the container; use the number.
@@ -82,7 +82,7 @@ Choose a programme in the guide, or open the options while watching, then **Reco
 **Record New Episodes**. The **Recordings** page in the side bar shows what is recorded and scheduled, and your series. A recording
 can be played while it is still running.
 
-Two recordings on one channel share a tuner or connection. Otherwise each channel takes one of its own; Zapper warns you
+Two recordings on one channel share a tuner or connection. Otherwise each channel takes one of its own; Zapframe warns you
 when you schedule more than an HDHomeRun has tuners for.
 
 ## Files
@@ -118,7 +118,7 @@ and has been checked. The commercial marks, description and pictures stay valid.
 - A recording stays a TS file if the format of its picture or sound changes in the middle, which only TS can hold.
 - Recordings from before you turned it on stay as they are.
 
-While it records, the video is in the hidden folder `.zapper-recording`. Leave that alone; it is moved to its place at the end.
+While it records, the video is in the hidden folder `.zapframe-recording`. Leave that alone; it is moved to its place at the end.
 
 ## Settings
 
@@ -127,11 +127,11 @@ While it records, the video is in the hidden folder `.zapper-recording`. Leave t
 | `PUID`, `PGID` | User and group that own the recordings | 99, 100 (Unraid's) |
 | `UMASK` | Permissions of new files | 000 |
 | `TZ` | Time zone; Unraid sets it by itself | UTC |
-| `ZAPPER_NAME` | Name shown in Zapper, taken at the first start | The server's name |
-| `ZAPPER_ADDRESS` | Address for devices away from home, such as `100.64.0.5` | The server's Tailscale address |
-| `ZAPPER_PORT` | Port for devices (TCP) and for being found (UDP) | 47853 |
+| `ZAPFRAME_NAME` | Name shown in Zapframe, taken at the first start | The server's name |
+| `ZAPFRAME_ADDRESS` | Address for devices away from home, such as `100.64.0.5` | The server's Tailscale address |
+| `ZAPFRAME_PORT` | Port for devices (TCP) and for being found (UDP) | 47853 |
 
-How much longer than the guide says it records is set in Zapper under **Record Longer**, for all devices.
+How much longer than the guide says it records is set in Zapframe under **Record Longer**, for all devices.
 
 ## Safety
 
@@ -141,7 +141,7 @@ How much longer than the guide says it records is set in Zapper under **Record L
 
 ## If something doesn't work
 
-**Zapper doesn't find it.** Type the server's address yourself. Being found needs host networking and the same network, not
+**Zapframe doesn't find it.** Type the server's address yourself. Being found needs host networking and the same network, not
 a guest network.
 
 **The code is refused.** Each code works for one device; look for the newest. After five wrong tries, wait a minute.
@@ -154,8 +154,8 @@ that only works on your device isn't enough.
 **Files can't be deleted from another computer.** Set `PUID` and `PGID` to the user that owns your shares.
 
 **Moving to another server.** Take the settings folder along, and your devices stay paired with it. If the address is new, choose
-**Disconnect** in Zapper and pair again.
+**Disconnect** in Zapframe and pair again.
 
 ## Build it yourself
 
-    docker build -f docker/Dockerfile -t zapper-recorder .
+    docker build -f docker/Dockerfile -t zapframe-recorder .

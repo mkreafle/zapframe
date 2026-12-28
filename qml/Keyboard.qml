@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // On-screen keyboard for controllers. Also accepts a physical keyboard while open.
 FocusScope {

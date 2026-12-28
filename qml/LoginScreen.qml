@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 FocusScope {
     id: login
@@ -25,7 +25,7 @@ FocusScope {
     Column {
         anchors { left: parent.left; leftMargin: 48; verticalCenter: parent.verticalCenter }
         width: 420; spacing: 16
-        Label { text: "Zapper"; color: Theme.primary; font { pixelSize: 60; weight: Font.Medium } }
+        Label { text: "Zapframe"; color: Theme.primary; font { pixelSize: 60; weight: Font.Medium } }
         Label {
             width: parent.width; wrapMode: Text.WordWrap
             text: login.list ? "Enter the address of an M3U playlist. In Desktop Mode you can paste it with Ctrl+V."

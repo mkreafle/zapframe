@@ -134,7 +134,7 @@ private slots:
         QVERIFY2(packets > 6000, qPrintable(QString::number(packets))); // 2500 a second, for 3 to 4 seconds
         QCOMPARE(got->size, packets * 188);
         const QString show = Library::showFolder(r.programme);
-        QCOMPARE(files(d + "/library"), (QStringList{".zapper-recording/.ignore", ".zapper-recording/.plexignore", got->path + "-thumb.jpg", got->path + ".nfo", got->path + ".ts", show + "/poster.jpg", show + "/tvshow.nfo"}));
+        QCOMPARE(files(d + "/library"), (QStringList{".zapframe-recording/.ignore", ".zapframe-recording/.plexignore", got->path + "-thumb.jpg", got->path + ".nfo", got->path + ".ts", show + "/poster.jpg", show + "/tvshow.nfo"}));
         QVERIFY(files(d + "/spare").isEmpty());
         // A second one of the same doesn't replace the first, and deleting it leaves the first alone.
         const QString again = rec.add([&] { Recording x = TestRecorder::show(s, 1); return x; }());
@@ -172,7 +172,7 @@ private slots:
         QVERIFY(files(d + "/spare").isEmpty());
     }
 
-    void restarted() // Zapper is closed and opened again in the middle
+    void restarted() // Zapframe is closed and opened again in the middle
     {
         Station s;
         const QString d = fresh();
@@ -184,7 +184,7 @@ private slots:
             QTest::qWait(2500);
             QCOMPARE(rec.find(id)->state, Recording::Running);
         }
-        const qint64 before = QFileInfo(d + "/library/.zapper-recording/" + id + ".ts").size();
+        const qint64 before = QFileInfo(d + "/library/.zapframe-recording/" + id + ".ts").size();
         QVERIFY(before > 0);
         Recorder rec(d + "/plan.json");
         rec.setSettings(settings(d));
@@ -347,7 +347,7 @@ private slots:
         if (!make(ts.fileName(), {"-c:v", "mpeg2video", "-c:a", "mp2"}))
             QSKIP("needs ffmpeg");
         const qint64 size = ts.size();
-        QFile inTheWay(d + "/library/.zapper-recording");
+        QFile inTheWay(d + "/library/.zapframe-recording");
         QVERIFY(inTheWay.open(QIODevice::WriteOnly));
         Recording r;
         r.id = "x"; r.state = Recording::Done; r.path = "Movies/X/X"; r.programme.title = "X"; r.scanned = r.convert = true;

@@ -29,7 +29,7 @@ Session::Session(const Stream &stream, const Place &place, qint64 memory) : m_st
             ++m_slot;
         s_slots << m_slot;
         storage = [place] { return Storage::open(place.address, place.user, place.password); };
-        folder = QStringLiteral(".zapper-live-%1-%2").arg(QString::fromLatin1(QCryptographicHash::hash(QSysInfo::machineUniqueId(), QCryptographicHash::Sha256).toHex().left(8))).arg(m_slot);
+        folder = QStringLiteral(".zapframe-live-%1-%2").arg(QString::fromLatin1(QCryptographicHash::hash(QSysInfo::machineUniqueId(), QCryptographicHash::Sha256).toHex().left(8))).arg(m_slot);
     }
     m_tape = std::make_shared<Tape>(memory, storage, folder, place.most);
     m_retry.setSingleShot(true);

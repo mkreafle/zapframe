@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 Rectangle {
     id: button

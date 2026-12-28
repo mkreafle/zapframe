@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // Draggable position marker at the right edge of a list
 Item {

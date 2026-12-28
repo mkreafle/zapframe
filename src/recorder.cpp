@@ -80,9 +80,9 @@ struct Recorder::Job
                 storage = library(&why);
                 if (!storage)
                     return say(why);
-                storage->makePath(QStringLiteral(".zapper-recording"));
+                storage->makePath(QStringLiteral(".zapframe-recording"));
                 // Media servers must not pick up what isn't finished.
-                for (const QString &ignore : {QStringLiteral(".zapper-recording/.ignore"), QStringLiteral(".zapper-recording/.plexignore")})
+                for (const QString &ignore : {QStringLiteral(".zapframe-recording/.ignore"), QStringLiteral(".zapframe-recording/.plexignore")})
                     if (!storage->exists(ignore))
                         storage->writeAll(ignore, ignore.endsWith(u".plexignore") ? "*\n" : "");
                 file = storage->open(r.temporary, Storage::Append);
@@ -98,7 +98,7 @@ struct Recorder::Job
                 size = at + (local ? qMax<qint64>(r.base, 0) : 0); // with what was there before a restart
                 return;
             }
-            say(QStringLiteral("Zapper can't write to the recordings folder."));
+            say(QStringLiteral("Zapframe can't write to the recordings folder."));
         };
         const auto put = [&](const char *data, qint64 n) {
             while (!abort) {
@@ -195,10 +195,10 @@ struct Recorder::Job
             say(why);
             return false;
         }
-        const auto failed = [&] { say(QStringLiteral("Zapper can't write to the recordings folder.")); return false; };
+        const auto failed = [&] { say(QStringLiteral("Zapframe can't write to the recordings folder.")); return false; };
         if (!r.spare.isEmpty() && QFile::exists(r.spare)) {
             QFile from(r.spare);
-            storage->makePath(QStringLiteral(".zapper-recording"));
+            storage->makePath(QStringLiteral(".zapframe-recording"));
             const auto to = storage->open(r.temporary, Storage::Append);
             if (!from.open(QIODevice::ReadOnly) || !to)
                 return failed();
@@ -292,10 +292,10 @@ struct Recorder::Scan
     // The new file goes next to the old one, which is deleted only after the plan names the new one.
     void convert(Storage &storage, StorageFile &file, const Recording &r)
     {
-        const QString temporary = u".zapper-recording/" + r.id;
+        const QString temporary = u".zapframe-recording/" + r.id;
         const qint64 size = file.size(), left = storage.freeSpace();
         converted.state = Convert::Result::Failed;
-        if (size <= 0 || (left >= 0 && left < size + (1ll << 30)) || !storage.makePath(QStringLiteral(".zapper-recording")))
+        if (size <= 0 || (left >= 0 && left < size + (1ll << 30)) || !storage.makePath(QStringLiteral(".zapframe-recording")))
             return;
         converted = Convert::run(file, [&](const QString &kind) { return std::shared_ptr<StorageFile>(storage.open(temporary + u'.' + kind, Storage::Write)); }, stop);
         if (converted.extension.isEmpty())
@@ -310,7 +310,7 @@ struct Recorder::Scan
         };
         if (converted.state == Convert::Result::Done && (!good(made) || !untilFree()))
             converted.state = Convert::Result::Failed;
-        // It is there already if Zapper was ended right after this the last time.
+        // It is there already if Zapframe was ended right after this the last time.
         if (converted.state == Convert::Result::Done && !storage.rename(made, place) && !(storage.exists(place) && good(place)))
             converted.state = Convert::Result::Failed;
         if (storage.exists(made))
@@ -393,7 +393,7 @@ void Recorder::scanNext()
         } else {
             ++m_misses[r->id];
             m_scanAt = now() + 300;
-            r->problem = QStringLiteral("This couldn't be converted and is still a TS file. There may be too little space, or Zapper can't write to the recordings folder.");
+            r->problem = QStringLiteral("This couldn't be converted and is still a TS file. There may be too little space, or Zapframe can't write to the recordings folder.");
             emit converted(r->id);
         }
         if (done->reached)
@@ -416,7 +416,7 @@ Recorder::Recorder(const QString &file, QObject *parent) : QObject(parent), m_fi
         for (const QJsonValue &v : o.value(u"recorded").toArray())
             m_known << v.toString();
     }
-    for (Recording &r : m_list) // Zapper was closed in the middle
+    for (Recording &r : m_list) // Zapframe was closed in the middle
         if (r.state == Recording::Finishing)
             r.state = Recording::Waiting;
     m_save.setSingleShot(true);
@@ -429,7 +429,7 @@ Recorder::Recorder(const QString &file, QObject *parent) : QObject(parent), m_fi
 Recorder::~Recorder()
 {
     m_scan.reset();
-    // What is running stays marked as running, and goes on in the same file if Zapper is back in time.
+    // What is running stays marked as running, and goes on in the same file if Zapframe is back in time.
     for (const auto &job : std::as_const(m_jobs)) {
         job->thread->disconnect(this);
         job->enough = job->abort = true;
@@ -718,7 +718,7 @@ void Recorder::begin(Recording &r)
         if (!r.began)
             r.began = t;
         if (r.temporary.isEmpty())
-            r.temporary = u".zapper-recording/" + r.id + u".ts";
+            r.temporary = u".zapframe-recording/" + r.id + u".ts";
         r.state = Recording::Running;
         job->live = true;
         job->tape = tape;
@@ -819,7 +819,7 @@ void Recorder::tick()
         }
         if (r.state == Recording::Planned && t >= r.programme.stop) {
             r.state = Recording::Failed;
-            r.problem = QStringLiteral("Zapper wasn't running at the time.");
+            r.problem = QStringLiteral("Zapframe wasn't running at the time.");
             news = true;
             QMetaObject::invokeMethod(this, [this, id = r.id] { emit finished(id); }, Qt::QueuedConnection);
         } else if ((r.state == Recording::Planned && t >= r.programme.start - m_settings.before) || r.state == Recording::Running || (r.state == Recording::Waiting && t >= m_retryAt)) {

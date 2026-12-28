@@ -147,7 +147,7 @@ private slots:
     }
     void names()
     {
-        QCOMPARE(Storage::networkAddress("\\\\nas\\tv\\zapper\\"), "smb://nas/tv/zapper");
+        QCOMPARE(Storage::networkAddress("\\\\nas\\tv\\zapframe\\"), "smb://nas/tv/zapframe");
         QCOMPARE(Storage::networkAddress(" SMB://1.2.3.4/a b"), "smb://1.2.3.4/a b");
         QCOMPARE(Storage::networkAddress("//nas/tv"), "smb://nas/tv");
         for (const char *bad : {"", "nas/tv", "smb://nas", "http://nas/tv"})
@@ -156,14 +156,14 @@ private slots:
         QCOMPARE(Storage::safeName("../.."), "Untitled");
         QCOMPARE(Storage::safeName("???"), "Untitled");
     }
-    // The same on this device and on the shares listed in the file ZAPPER_TEST_SHARES, one per line: address|user|password
+    // The same on this device and on the shares listed in the file ZAPFRAME_TEST_SHARES, one per line: address|user|password
     void onStorage_data()
     {
         QTest::addColumn<QString>("address");
         QTest::addColumn<QString>("user");
         QTest::addColumn<QString>("password");
         QTest::newRow("here") << m_dir.path() + "/a b" << "" << "";
-        QFile shares(qEnvironmentVariable("ZAPPER_TEST_SHARES"));
+        QFile shares(qEnvironmentVariable("ZAPFRAME_TEST_SHARES"));
         const QByteArray list = shares.open(QIODevice::ReadOnly) ? shares.readAll().trimmed() : QByteArray();
         for (const QByteArray &s : list.split('\n'))
             if (const auto p = s.split('|'); p.size() == 3)

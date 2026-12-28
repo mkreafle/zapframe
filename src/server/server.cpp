@@ -36,7 +36,7 @@ Server::Server(const QString &config, const QString &recordings, QObject *parent
     QFile f(config + "/recorder.json");
     const QJsonObject o = f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
     m_id = o.value(u"id").toString(QUuid::createUuid().toString(QUuid::WithoutBraces));
-    m_name = o.value(u"name").toString(qEnvironmentVariable("ZAPPER_NAME", QHostInfo::localHostName()));
+    m_name = o.value(u"name").toString(qEnvironmentVariable("ZAPFRAME_NAME", QHostInfo::localHostName()));
     m_devices = o.value(u"devices").toObject();
     m_margin = qBound(0, o.value(u"margin").toInt(1), 3);
     m_marks = o.value(u"markCommercials").toBool(true);
@@ -53,8 +53,8 @@ Server::Server(const QString &config, const QString &recordings, QObject *parent
             QHostAddress from;
             quint16 port = 0;
             m_udp.readDatagram(data.data(), data.size(), &from, &port);
-            if (data.startsWith("zapper-recorder?"))
-                m_udp.writeDatagram(QJsonDocument(QJsonObject{{"zapperRecorder", 1}, {"id", m_id}, {"name", m_name}, {"port", int(m_tcp.serverPort())}}).toJson(QJsonDocument::Compact), from, port);
+            if (data.startsWith("zapframe-recorder?"))
+                m_udp.writeDatagram(QJsonDocument(QJsonObject{{"zapframeRecorder", 1}, {"id", m_id}, {"name", m_name}, {"port", int(m_tcp.serverPort())}}).toJson(QJsonDocument::Compact), from, port);
         }
     });
     connect(&m_recorder, &Recorder::converted, this, [this](const QString &id) {
@@ -75,7 +75,7 @@ bool Server::listen(quint16 port, const QHostAddress &address)
     if (!m_tcp.listen(address, port))
         return false;
     if (port && !m_udp.bind(QHostAddress::AnyIPv4, port, QUdpSocket::ShareAddress))
-        qWarning("Devices can't find this recorder by themselves; enter its address in Zapper.");
+        qWarning("Devices can't find this recorder by themselves; enter its address in Zapframe.");
     if (port && !away().isEmpty())
         qInfo("Away from home: %s", qUtf8Printable(away()));
     return true;
@@ -105,13 +105,13 @@ void Server::newCode()
 {
     m_misses = 0;
     m_code = QStringLiteral("%1").arg(QRandomGenerator::system()->bounded(1000000), 6, 10, QLatin1Char('0'));
-    qInfo("To add a device: Zapper, Settings, Add a Recorder. Pairing code: %s", qPrintable(m_code));
+    qInfo("To add a device: Zapframe, Settings, Add a Recorder. Pairing code: %s", qPrintable(m_code));
 }
 
 QString Server::away() const
 {
     // Set by hand if the container can't see Tailscale, or for a name.
-    if (const QString given = qEnvironmentVariable("ZAPPER_ADDRESS"); !given.isEmpty())
+    if (const QString given = qEnvironmentVariable("ZAPFRAME_ADDRESS"); !given.isEmpty())
         return given.contains(u"://") ? given : QStringLiteral("http://%1").arg(given) + (given.contains(u':') ? QString() : QStringLiteral(":%1").arg(m_tcp.serverPort()));
     for (const QNetworkInterface &i : QNetworkInterface::allInterfaces())
         if (i.name().startsWith(u"tailscale") && i.flags() & QNetworkInterface::IsUp)
@@ -171,7 +171,7 @@ Server::Reply Server::pair(const QJsonObject &o)
             m_lockedUntil = now() + 60;
             newCode();
         }
-        return {403, {{"error", "That isn't the code. A Zapper that is paired already shows it in Settings, under Recorder, and so does the recorder's log."}}};
+        return {403, {{"error", "That isn't the code. A Zapframe that is paired already shows it in Settings, under Recorder, and so does the recorder's log."}}};
     }
     quint32 random[8];
     QRandomGenerator::system()->fillRange(random);
@@ -201,7 +201,7 @@ Server::Reply Server::record(const QJsonObject &o)
     const Recording asked = Recording::fromJson(o); // only what is to be recorded is taken from it
     const auto it = m_sources.find(asked.source);
     if (it == m_sources.end())
-        return {409, {{"error", "The recorder doesn't have this TV source yet. Send it from Zapper's settings."}}};
+        return {409, {{"error", "The recorder doesn't have this TV source yet. Send it from Zapframe's settings."}}};
     const Source &s = *it->second;
     const int id = s.match(asked.channel, asked.number, asked.name);
     if (!id)
@@ -233,8 +233,8 @@ Server::Reply Server::answer(const Request &q, const QHostAddress &)
     const bool post = q.method == "POST";
     if (q.path == "/" && !post)
         return {200, {}, page(), "text/html; charset=utf-8"};
-    if (q.path == "/zapper" && !post)
-        return {200, {{"zapperRecorder", 1}, {"id", m_id}, {"name", m_name}, {"version", APP_VERSION}}};
+    if (q.path == "/zapframe" && !post)
+        return {200, {{"zapframeRecorder", 1}, {"id", m_id}, {"name", m_name}, {"version", APP_VERSION}}};
     const QJsonObject o = QJsonDocument::fromJson(q.body).object();
     if (q.path == "/pair" && post)
         return pair(o);
@@ -289,10 +289,10 @@ QByteArray Server::page() const // for the WebUI button in Unraid
         planned += r.state == Recording::Planned;
         running += r.state == Recording::Running;
     }
-    return QStringLiteral("<!doctype html><meta name=viewport content='width=device-width'><title>Zapper Recorder</title>"
+    return QStringLiteral("<!doctype html><meta name=viewport content='width=device-width'><title>Zapframe Recorder</title>"
         "<style>body{background:#111418;color:#e1e2e8;font:18px/1.5 sans-serif;max-width:36em;margin:4em auto;padding:0 1em}h1{color:#a0cafd;font-weight:500}</style>"
-        "<h1>Zapper Recorder</h1><p>Version %1. %2 recording now, %3 scheduled, %4 paired.</p>"
-        "<p>To add a device, open Zapper on it and choose <b>Add a Recorder</b> in Settings. %5</p>")
+        "<h1>Zapframe Recorder</h1><p>Version %1. %2 recording now, %3 scheduled, %4 paired.</p>"
+        "<p>To add a device, open Zapframe on it and choose <b>Add a Recorder</b> in Settings. %5</p>")
         .arg(QStringLiteral(APP_VERSION)).arg(running).arg(planned).arg(m_devices.size())
         // Anybody on the network can open this page, so it only helps with the first device.
         .arg(m_devices.isEmpty() ? QStringLiteral("The pairing code is <b>%1</b>.").arg(m_code)

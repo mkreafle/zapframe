@@ -74,7 +74,7 @@ void KeepAwake::inhibitDesktop()
 {
     auto call = QDBusMessage::createMethodCall("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver",
                                                "org.freedesktop.ScreenSaver", "Inhibit");
-    call << QStringLiteral("Zapper") << QStringLiteral("Playing live TV");
+    call << QStringLiteral("Zapframe") << QStringLiteral("Playing live TV");
     auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
     connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, generation = m_generation] {
         w->deleteLater();
@@ -120,7 +120,7 @@ void KeepAwake::inhibitLogind()
 {
     auto call = QDBusMessage::createMethodCall("org.freedesktop.login1", "/org/freedesktop/login1",
                                                "org.freedesktop.login1.Manager", "Inhibit");
-    call << QStringLiteral("idle") << QStringLiteral("Zapper") << QStringLiteral("Playing live TV") << QStringLiteral("block");
+    call << QStringLiteral("idle") << QStringLiteral("Zapframe") << QStringLiteral("Playing live TV") << QStringLiteral("block");
     auto *w = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
     connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, generation = m_generation] {
         w->deleteLater();

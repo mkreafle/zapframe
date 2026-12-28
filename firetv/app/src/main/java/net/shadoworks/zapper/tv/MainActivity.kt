@@ -112,7 +112,7 @@ class MainActivity : Activity(), Ui.Host {
         }
         val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(label("Zapper", 60, Theme.primary, true))
+            addView(label("Zapframe", 60, Theme.primary, true))
             addView(label(if (playlist) "Enter the address of an M3U playlist." else "Sign in with the Xtream Codes details from your TV provider or your own server.", 21, Theme.text))
             addView(label("Typing is easier with the Fire TV app on a phone.", 17, Theme.dim).apply { setPadding(0, px(12), 0, px(12)) }); addView(problem)
         }

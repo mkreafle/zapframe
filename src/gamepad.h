@@ -58,5 +58,5 @@ private:
     bool m_sending = false;
     bool m_swallow = false;
     bool m_ok = false;
-    unsigned m_virtualId = 0; // test-only controller, see ZAPPER_TEST_PAD
+    unsigned m_virtualId = 0; // test-only controller, see ZAPFRAME_TEST_PAD
 };

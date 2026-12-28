@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 FocusScope {
     id: browse
@@ -117,7 +117,7 @@ FocusScope {
     Label {
         id: summary
         anchors { top: chips.bottom; topMargin: 10 }
-        text: browse.category === "reminders" ? "Zapper tells you when these start, as long as it is open."
+        text: browse.category === "reminders" ? "Zapframe tells you when these start, as long as it is open."
             : browse.category === "search" ? (browse.hits.length >= 200 ? "The first 200 results" : browse.hits.length + (browse.hits.length === 1 ? " result" : " results")) + " for “" + browse.search + "”"
             : list.count + (list.count === 1 ? " channel" : " channels") + " · " + (backend.guideStatus || "No guide yet")
         color: Theme.dim; font.pixelSize: 16

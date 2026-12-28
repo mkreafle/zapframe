@@ -8,7 +8,7 @@ namespace {
 constexpr char kApplicationId[] = "1586450872328785993"; // public; names the app in Discord
 enum Op : quint32 { Handshake, Frame, Close, Ping, Pong };
 // Discord fetches this itself. Never a logo or poster from the guide: their addresses can give the server away.
-constexpr char kIcon[] = "https://raw.githubusercontent.com/mkreafle/zapper/main/art/discord.png";
+constexpr char kIcon[] = "https://raw.githubusercontent.com/mkreafle/zapframe/main/art/discord.png";
 constexpr quint32 kMaxMessage = 64 * 1024;
 constexpr int kSettle = 2000, kInterval = 5000, kRetry = 20000, kAnswer = 5000; // ms
 

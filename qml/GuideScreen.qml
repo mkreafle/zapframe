@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 FocusScope {
     id: guide

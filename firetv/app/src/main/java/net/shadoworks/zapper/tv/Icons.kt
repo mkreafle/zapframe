@@ -3,7 +3,7 @@ package net.shadoworks.zapper.tv
 import android.graphics.Path
 import androidx.core.graphics.PathParser
 
-/** Material Symbols Rounded (Google, Apache 2.0); the remote's buttons are drawn for Zapper. */
+/** Material Symbols Rounded (Google, Apache 2.0); the remote's buttons are drawn for Zapframe. */
 object Icons {
     private val made = HashMap<String, Path>()
     operator fun get(name: String): Path = made.getOrPut(name) { PathParser.createPathFromPathData(data.getValue(name)) }

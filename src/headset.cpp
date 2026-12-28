@@ -28,7 +28,7 @@ bool onSteamFrame()
 
 QString findSensor()
 {
-    if (const QString test = qEnvironmentVariable("ZAPPER_TEST_SENSOR"); !test.isEmpty())
+    if (const QString test = qEnvironmentVariable("ZAPFRAME_TEST_SENSOR"); !test.isEmpty())
         return test;
     if (!onSteamFrame())
         return {};
@@ -42,7 +42,7 @@ QString findSensor()
 
 bool Headset::isSteamFrame()
 {
-    static const bool frame = qEnvironmentVariableIsSet("ZAPPER_TEST_SENSOR") || onSteamFrame();
+    static const bool frame = qEnvironmentVariableIsSet("ZAPFRAME_TEST_SENSOR") || onSteamFrame();
     return frame;
 }
 

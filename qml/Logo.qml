@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // Channel logo, falling back to the channel number while loading or when there is none.
 Item {

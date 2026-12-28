@@ -289,7 +289,7 @@ std::shared_ptr<Storage> Storage::open(const QString &address, const QString &us
             if (!s->connect())
                 why = s->problem.isEmpty() ? QStringLiteral("Couldn't reach that server. Check the address and your network.") : s->problem;
             else if (!s->makePath({}))
-                why = QStringLiteral("Zapper isn't allowed to write there.");
+                why = QStringLiteral("Zapframe isn't allowed to write there.");
             else
                 out = s;
         }

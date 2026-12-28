@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 import QtQuick.Shapes
 
 // Material Symbols Rounded (Google, Apache 2.0), drawn as vectors so they stay sharp at any scale.
@@ -33,7 +33,7 @@ Item {
         power_fill1: "M480-120q-75 0-140.5-28.5t-114-77q-48.5-48.5-77-114T120-480q0-88 37.5-162.5T260-770l57 57q-53 42-85 102t-32 131q0 117 81.5 198.5T480-200q117 0 198.5-81.5T760-480q0-71-32-131t-85-102l57-57q65 54 102.5 128T840-480q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-120Zm-40-320v-400h80v400h-80Z",
         record: "M480-100A380 380 0 0 1 480-860A380 380 0 0 1 480-100ZM480-180A300 300 0 0 0 480-780A300 300 0 0 0 480-180ZM480-310A170 170 0 0 1 480-650A170 170 0 0 1 480-310Z",
         record_fill1: "M480-100A380 380 0 0 1 480-860A380 380 0 0 1 480-100ZM480-290A190 190 0 0 0 480-670A190 190 0 0 0 480-290Z",
-        // PlayStation buttons, drawn for Zapper
+        // PlayStation buttons, drawn for Zapframe
         ps_circle: "M480-140A340 340 0 0 1 480-820A340 340 0 0 1 480-140ZM480-230A250 250 0 0 0 480-730A250 250 0 0 0 480-230Z",
         ps_cross: "M256-190 190-256 414-480 190-704 256-770 480-546 704-770 770-704 546-480 770-256 704-190 480-414Z",
         ps_square: "M190-190V-770H770V-190ZM280-280H680V-680H280Z",

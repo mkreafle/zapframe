@@ -144,7 +144,7 @@ struct Reader {
     qint64 start, at;
     QByteArray head; // programme tables, so that the picture comes at once
     std::atomic_bool stop = false;
-    // The Frame's decoder waits for ever, and mpv and Zapper with it, when it is given much from before the first key frame.
+    // The Frame's decoder waits for ever, and mpv and Zapframe with it, when it is given much from before the first key frame.
     bool toKey = hasFrameDecoder();
 };
 
@@ -198,7 +198,7 @@ Player::Player(QQuickItem *parent)
     const std::pair<const char *, const char *> options[] = {
         {"config", "no"}, {"vo", "libmpv"}, {"idle", "yes"}, {"input-default-bindings", "no"},
         {"osd-level", "0"}, {"load-scripts", "no"},
-        {"user-agent", "Zapper/" APP_VERSION}, {"network-timeout", "45"}, // the watchdog is quicker
+        {"user-agent", "Zapframe/" APP_VERSION}, {"network-timeout", "45"}, // the watchdog is quicker
         // Streams with unknown data tracks are otherwise studied for many seconds before they start.
         // The Frame's decoder needs the picture size when it opens, which it has by then because of toKey.
         {"demuxer-lavf-analyzeduration", "1"},
@@ -206,12 +206,12 @@ Player::Player(QQuickItem *parent)
         // Start after a short buffer; Wi-Fi hiccups on a handheld are then invisible.
         {"cache-pause-initial", "yes"}, {"cache-pause-wait", "1"},
         {"deinterlace", "auto"}, {"sid", "no"}, {"sub-create-cc-track", "yes"},
-        {"audio-client-name", "Zapper"}, {"hwdec", hardwareDecoders()},
+        {"audio-client-name", "Zapframe"}, {"hwdec", hardwareDecoders()},
     };
     for (const auto &[name, value] : options)
         if (const int rc = mpv_set_option_string(h, name, value); rc < 0)
             qWarning("mpv option %s: %s", name, mpv_error_string(rc));
-    mpv_request_log_messages(h, qEnvironmentVariableIsSet("ZAPPER_DEBUG") ? "v" : "no");
+    mpv_request_log_messages(h, qEnvironmentVariableIsSet("ZAPFRAME_DEBUG") ? "v" : "no");
     if (mpv_initialize(h) < 0)
         qFatal("Could not start the video player");
     mpv_observe_property(h, TimePos, "time-pos", MPV_FORMAT_DOUBLE);
@@ -224,10 +224,10 @@ Player::Player(QQuickItem *parent)
         QMetaObject::invokeMethod(static_cast<Player *>(self), &Player::drainEvents, Qt::QueuedConnection);
     }, this);
 
-    mpv_stream_cb_add_ro(h, "zapper", m_shared.get(), [](void *shared, char *uri, mpv_stream_cb_info *info) -> int {
+    mpv_stream_cb_add_ro(h, "zapframe", m_shared.get(), [](void *shared, char *uri, mpv_stream_cb_info *info) -> int {
         auto *s = static_cast<Shared *>(shared);
         QMutexLocker l(&s->lock);
-        if (qstrcmp(uri, "zapper://file") == 0) {
+        if (qstrcmp(uri, "zapframe://file") == 0) {
             const QVariantMap file = s->file;
             const auto growing = s->growing;
             l.unlock(); // a share can take its time
@@ -301,11 +301,11 @@ void Player::setState(State state)
 
 void Player::play(const QUrl &url, const QUrl &alternate, const QString &userAgent, const QString &referrer)
 {
-    mpv_set_property_string(m_mpv.get(), "user-agent", userAgent.isEmpty() ? "Zapper/" APP_VERSION : userAgent.toUtf8().constData());
+    mpv_set_property_string(m_mpv.get(), "user-agent", userAgent.isEmpty() ? "Zapframe/" APP_VERSION : userAgent.toUtf8().constData());
     mpv_set_property_string(m_mpv.get(), "referrer", referrer.toUtf8().constData());
     m_url = url;
     m_alternate = alternate;
-    m_userAgent = userAgent.isEmpty() ? "Zapper/" APP_VERSION : userAgent.toUtf8();
+    m_userAgent = userAgent.isEmpty() ? "Zapframe/" APP_VERSION : userAgent.toUtf8();
     m_referrer = referrer.toUtf8();
     m_attempt = 0;
     m_file = false;
@@ -319,7 +319,7 @@ void Player::play(const QUrl &url, const QUrl &alternate, const QString &userAge
 void Player::playFile(const QVariantMap &file, double from)
 {
     leave();
-    m_url = QUrl("zapper://file");
+    m_url = QUrl("zapframe://file");
     m_alternate.clear();
     m_attempt = 0;
     m_direct = true;
@@ -360,7 +360,7 @@ void Player::load()
         m_goal = -1;
         m_atLive = false;
         emit placeChanged();
-        if (!command("zapper://file", QByteArray(m_shared->file["path"].toString().endsWith(u".ts") ? "demuxer-lavf-format=mpegts," : "") + "start=" + QByteArray::number(m_fileAt, 'f', 2)))
+        if (!command("zapframe://file", QByteArray(m_shared->file["path"].toString().endsWith(u".ts") ? "demuxer-lavf-format=mpegts," : "") + "start=" + QByteArray::number(m_fileAt, 'f', 2)))
             streamLost();
         return;
     }
@@ -445,7 +445,7 @@ void Player::openAt(qint64 offset, bool live)
     m_played = 0;
     m_goal = -1;
     m_atLive = live;
-    if (!command("zapper://" + QByteArray::number(offset), "demuxer-lavf-format=mpegts"))
+    if (!command("zapframe://" + QByteArray::number(offset), "demuxer-lavf-format=mpegts"))
         streamLost();
     emit placeChanged();
 }

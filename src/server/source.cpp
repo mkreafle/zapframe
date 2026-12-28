@@ -20,7 +20,7 @@ Source::Source(const QString &kind, const QJsonObject &d, QObject *parent) : QOb
 void Source::get(const QUrl &url, std::function<void(const QByteArray &)> ok, std::function<void()> fail)
 {
     QNetworkRequest q(url);
-    q.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Zapper/" APP_VERSION));
+    q.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Zapframe/" APP_VERSION));
     q.setTransferTimeout(60s);
     QNetworkReply *r = m_net.get(q);
     connect(r, &QNetworkReply::finished, this, [r, ok = std::move(ok), fail = std::move(fail)] {
@@ -110,7 +110,7 @@ Session::Stream Source::stream(int id) const
     const Channel *c = m_channels.find(id);
     if (!c)
         return {};
-    const QByteArray agent = c->userAgent.isEmpty() ? "Zapper/" APP_VERSION : c->userAgent.toUtf8();
+    const QByteArray agent = c->userAgent.isEmpty() ? "Zapframe/" APP_VERSION : c->userAgent.toUtf8();
     if (!c->url.isEmpty())
         return {QUrl(c->url), {}, agent, c->referrer.toUtf8()};
     return {Xtream::streamUrl(m_account, id, QStringLiteral("ts")), Xtream::streamUrl(m_account, id, QStringLiteral("m3u8")), agent, {}};

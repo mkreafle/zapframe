@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws Zapper's Steam library artwork into this folder. Needs Pillow."""
+"""Draws Zapframe's Steam library artwork into this folder. Needs Pillow."""
 import os, random
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -63,7 +63,7 @@ def tv(im, x, y, u):
 
 
 def word(im, cx, y, px, anchor="mm"):
-    ImageDraw.Draw(im).text((cx, y), "Zapper", TEXT, font(px), anchor=anchor)
+    ImageDraw.Draw(im).text((cx, y), "Zapframe", TEXT, font(px), anchor=anchor)
 
 
 def save(im, name, w, h):
@@ -72,16 +72,17 @@ def save(im, name, w, h):
 
 w, h = 600 * S, 900 * S
 im = guide(w, h, 100 * S, 4, (7, .18, .82)); shade(im, (40 * S, 170 * S, w - 40 * S, 640 * S), 245)
-tv(im, w // 2 - 150 * S, 190 * S, 300 * S); word(im, w // 2, 560 * S, 136 * S); save(im, "portrait.png", 600, 900)
+tv(im, w // 2 - 150 * S, 190 * S, 300 * S); word(im, w // 2, 560 * S, 112 * S); save(im, "portrait.png", 600, 900)
 
 w, h = 920 * S, 430 * S
 im = guide(w, h, 82 * S, 9, (4, .52, .86)); shade(im, (20 * S, 70 * S, w - 20 * S, 290 * S), 245)
-tv(im, 110 * S, 105 * S, 220 * S); word(im, 375 * S, 215 * S, 130 * S, "lm"); save(im, "wide.png", 920, 430)
+tv(im, 125 * S, 120 * S, 180 * S); word(im, 335 * S, 212 * S, 100 * S, "lm"); save(im, "wide.png", 920, 430)
+save(im.crop((78 * S, 0, 842 * S, h)), "../firetv/app/src/main/res/drawable-xhdpi/banner.png", 640, 360)
 
 w, h = 1920 * S, 620 * S
 save(guide(w, h, 104 * S, 21, (2, .55, .78)), "hero.png", 1920, 620)
 
-im = Image.new("RGBA", (1100 * S, 330 * S), (0, 0, 0, 0))
+im = Image.new("RGBA", (1500 * S, 330 * S), (0, 0, 0, 0))
 tv(im, 10 * S, 25 * S, 300 * S); word(im, 360 * S, 170 * S, 210 * S, "lm")
 im = im.crop(im.getbbox()); save(im, "logo.png", im.width // S, im.height // S)
 

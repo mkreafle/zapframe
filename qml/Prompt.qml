@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // A question over whatever is on screen. They wait in line, and each goes away by itself after a while.
 FocusScope {

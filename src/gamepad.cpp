@@ -72,14 +72,14 @@ Gamepad::Gamepad(bool oneHanded, bool mouse, QObject *parent) : QObject(parent),
         qWarning() << "Controller support unavailable:" << SDL_GetError();
         return;
     }
-    if (qEnvironmentVariableIsSet("ZAPPER_TEST_PAD")) {
+    if (qEnvironmentVariableIsSet("ZAPFRAME_TEST_PAD")) {
         SDL_VirtualJoystickDesc desc;
         SDL_INIT_INTERFACE(&desc);
         desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
         desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
         desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
-        desc.name = "Zapper test pad";
-        const QStringList id = qEnvironmentVariable("ZAPPER_TEST_PAD_ID").split(u':');
+        desc.name = "Zapframe test pad";
+        const QStringList id = qEnvironmentVariable("ZAPFRAME_TEST_PAD_ID").split(u':');
         desc.vendor_id = id.value(0).toUShort(nullptr, 16);
         desc.product_id = id.value(1).toUShort(nullptr, 16);
         m_virtualId = SDL_AttachVirtualJoystick(&desc);
@@ -205,7 +205,7 @@ void Gamepad::poll()
     // Test hook: a file of "button-name [ms]" or "axis-name+ [ms]" lines drives the virtual controller.
     if (m_virtualId) {
         static QStringList script = [] {
-            QFile f(qEnvironmentVariable("ZAPPER_TEST_PAD"));
+            QFile f(qEnvironmentVariable("ZAPFRAME_TEST_PAD"));
             return f.open(QFile::ReadOnly) ? QString::fromUtf8(f.readAll()).split(u'\n', Qt::SkipEmptyParts) : QStringList();
         }();
         static qint64 due = 3000;

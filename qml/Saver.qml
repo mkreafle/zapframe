@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // Protects the screen from burn-in: black, with a dim clock that keeps moving.
 Rectangle {

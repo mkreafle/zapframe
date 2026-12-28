@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // Every channel of this source with a switch, to leave the ones nobody watches out of the lists.
 FocusScope {

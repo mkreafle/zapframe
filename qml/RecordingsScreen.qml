@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // What was recorded, what will be, and the shows of which every episode is recorded.
 FocusScope {
@@ -100,7 +100,7 @@ FocusScope {
         anchors { top: chips.bottom; topMargin: 10 }
         width: parent.width
         text: backend.hasRecorder && (page.group !== "done" || !backend.recorderReached) ? backend.recorderInfo
-            : page.group === "planned" ? "Zapper has to be open, and the device awake, when these start."
+            : page.group === "planned" ? "Zapframe has to be open, and the device awake, when these start."
             : page.group === "series" ? "New episodes are scheduled whenever the guide is loaded."
             : "Kept " + (backend.hasRecorder ? "by " + backend.recorderInfo : "in " + backend.recordingsFolder)
         color: backend.hasRecorder && !backend.recorderReached ? Theme.error : Theme.dim; font.pixelSize: 16

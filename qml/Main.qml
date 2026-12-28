@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 import QtQuick.Window
 
 Window {
@@ -8,7 +8,7 @@ Window {
     minimumWidth: 640; minimumHeight: 400
     visible: !desktop.active
     visibility: desktop.active ? Window.Hidden : startWindowed ? Window.Windowed : Window.FullScreen
-    title: "Zapper"
+    title: "Zapframe"
     color: "black"
 
     property string page
@@ -73,8 +73,8 @@ Window {
     property bool leaving: false
     function quit() {
         if (!backend.recordingNow || leaving) { leaving = true; leaveRecording(); player.stop(); return Qt.quit() }
-        choices.ask("Zapper is recording", "Closing it now interrupts the recording.", [{ name: "Keep Recording", run: () => {} },
-            { name: "Quit", note: "It goes on if you open Zapper again before the programme ends.", run: () => { leaving = true; quit() } }])
+        choices.ask("Zapframe is recording", "Closing it now interrupts the recording.", [{ name: "Keep Recording", run: () => {} },
+            { name: "Quit", note: "It goes on if you open Zapframe again before the programme ends.", run: () => { leaving = true; quit() } }])
     }
 
     readonly property bool isFull: visibility === Window.FullScreen

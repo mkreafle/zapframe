@@ -31,7 +31,7 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 
-/** Plays one live channel, or a recording, and keeps at it with the same patience as Zapper on Linux. */
+/** Plays one live channel, or a recording, and keeps at it with the same patience as Zapframe on Linux. */
 @OptIn(UnstableApi::class)
 class Tv(private val activity: Activity, private val view: PlayerView) : Player.Listener, AnalyticsListener {
     enum class State { STOPPED, LOADING, BUFFERING, PLAYING, RECONNECTING, FAILED }
@@ -272,7 +272,7 @@ class Tv(private val activity: Activity, private val view: PlayerView) : Player.
     override fun onVideoDecoderInitialized(e: AnalyticsListener.EventTime, name: String, at: Long, ms: Long) { decoder = name; log("video decoder $name") }
     override fun onAudioDecoderInitialized(e: AnalyticsListener.EventTime, name: String, at: Long, ms: Long) = log("sound decoder $name")
     private var decoder = ""
-    private fun log(s: String) { Log.i("Zapper", s) } // never addresses: they hold the login
+    private fun log(s: String) { Log.i("Zapframe", s) } // never addresses: they hold the login
 
     // ---- frame rate
 
@@ -321,5 +321,5 @@ class Tv(private val activity: Activity, private val view: PlayerView) : Player.
             if (tape == null && !recorded) "can't rewind" else "", a?.sampleMimeType?.substringAfter('/')?.uppercase()?.replace("MP4A-LATM", "AAC") ?: "").filter { it.isNotEmpty() }.joinToString(" · ")
     }
 
-    private companion object { const val LIVE = 4000L; const val AGENT = "Zapper TV/${BuildInfo.VERSION}" }
+    private companion object { const val LIVE = 4000L; const val AGENT = "Zapframe TV/${BuildInfo.VERSION}" }
 }

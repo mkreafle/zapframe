@@ -134,7 +134,7 @@ class Store(context: Context) {
     private fun connect(address: String, tries: Int = 5): HttpURLConnection {
         val c = URL(address).openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 45000; c.instanceFollowRedirects = false
-        c.setRequestProperty("User-Agent", "Zapper TV/${BuildInfo.VERSION}")
+        c.setRequestProperty("User-Agent", "Zapframe TV/${BuildInfo.VERSION}")
         val code = c.responseCode
         if (code in 300..399 && tries > 0) { // also from http to https, which Android doesn't follow by itself
             val next = c.getHeaderField("Location")?.let { URL(URL(address), it) }; c.disconnect()
@@ -153,7 +153,7 @@ class Store(context: Context) {
         is SSLException -> "Couldn't make a secure connection. If the server has no HTTPS, start the address with http://"
         is OutOfMemoryError -> "That list is too big for this device."
         is IOException -> "Couldn't reach the server. Check the address and your network."
-        else -> "The server sent something Zapper doesn't understand."
+        else -> "The server sent something Zapframe doesn't understand."
     }
     /** Runs [work] beside the main thread; its result is dropped if the source has changed meanwhile. */
     private fun <T> load(work: () -> T, failed: (Throwable) -> Unit = {}, always: Boolean = false, done: (T) -> Unit) {
@@ -294,7 +294,7 @@ class Store(context: Context) {
     }
     private fun use(l: Listing) {
         if (l.guide.isEmpty()) return
-        android.util.Log.i("Zapper", "guide: ${l.guide.size} channels, ${l.guide.values.sumOf { it.size }} programmes, ${(System.currentTimeMillis() - askedAt) / 1000f} s after loading began")
+        android.util.Log.i("Zapframe", "guide: ${l.guide.size} channels, ${l.guide.values.sumOf { it.size }} programmes, ${(System.currentTimeMillis() - askedAt) / 1000f} s after loading began")
         listing = l; guideAt = maxOf(guideAt, 1); guideStatus = "Guide covers ${l.guide.size} channels"; match(); changed()
     }
     private fun match() {

@@ -19,7 +19,7 @@ Remote::Remote(QObject *parent) : QObject(parent)
             m_udp.readDatagram(data.data(), data.size(), &from);
             const QJsonObject o = QJsonDocument::fromJson(data).object();
             const int port = o.value(u"port").toInt();
-            if (o.value(u"zapperRecorder").toInt() == 1 && port > 0 && port < 65536)
+            if (o.value(u"zapframeRecorder").toInt() == 1 && port > 0 && port < 65536)
                 emit found(QStringLiteral("http://%1:%2").arg(QHostAddress(from.toIPv4Address()).toString()).arg(port), o.value(u"name").toString().left(60));
         }
     });
@@ -29,12 +29,12 @@ void Remote::search()
 {
     if (m_udp.state() != QAbstractSocket::BoundState && !m_udp.bind(QHostAddress::AnyIPv4, 0))
         return;
-    m_udp.writeDatagram("zapper-recorder?", QHostAddress::Broadcast, kPort);
+    m_udp.writeDatagram("zapframe-recorder?", QHostAddress::Broadcast, kPort);
     for (const QNetworkInterface &i : QNetworkInterface::allInterfaces())
         if (i.flags() & QNetworkInterface::IsUp && i.flags() & QNetworkInterface::CanBroadcast)
             for (const QNetworkAddressEntry &e : i.addressEntries())
                 if (!e.broadcast().isNull())
-                    m_udp.writeDatagram("zapper-recorder?", e.broadcast(), kPort);
+                    m_udp.writeDatagram("zapframe-recorder?", e.broadcast(), kPort);
 }
 
 QString Remote::normaliseAddress(const QString &typed)
@@ -129,7 +129,7 @@ void Remote::refresh() { look(false); }
 // Leaving home or coming back. The token only goes there once it has said that it is the same recorder.
 void Remote::tryOther()
 {
-    QNetworkRequest q(QUrl(m_other + u"/zapper"));
+    QNetworkRequest q(QUrl(m_other + u"/zapframe"));
     q.setTransferTimeout(8s);
     q.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     QNetworkReply *r = m_net.get(q);
@@ -192,6 +192,6 @@ void Remote::pair(const QString &address, const QString &code, std::function<voi
         const QJsonObject o = QJsonDocument::fromJson(r->readAll()).object();
         const QString token = o.value(u"token").toString();
         const QString problem = problemOf(r, o);
-        done(token.isEmpty() && problem.isEmpty() ? QStringLiteral("There is no Zapper Recorder at that address.") : problem, token);
+        done(token.isEmpty() && problem.isEmpty() ? QStringLiteral("There is no Zapframe Recorder at that address.") : problem, token);
     });
 }

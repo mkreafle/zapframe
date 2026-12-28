@@ -63,9 +63,11 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     quitOnSignals(&app);
     std::setlocale(LC_NUMERIC, "C"); // required by libmpv
-    app.setApplicationName("zapper");
-    app.setOrganizationName("zapper");
-    app.setApplicationDisplayName("Zapper");
+    // The Flatpak keeps the settings it had when the app was called Zapper. Elsewhere that name's folder belongs to another app.
+    const QString folder = QFile::exists("/.flatpak-info") ? "zapper" : "zapframe";
+    app.setApplicationName(folder);
+    app.setOrganizationName(folder);
+    app.setApplicationDisplayName("Zapframe");
     app.setApplicationVersion(APP_VERSION);
     app.setDesktopFileName(APP_ID);
     app.setWindowIcon(QIcon::fromTheme(APP_ID));
@@ -78,7 +80,7 @@ int main(int argc, char *argv[])
     parser.addOption(windowed);
     parser.process(app);
 
-    const int fontId = QFontDatabase::addApplicationFont(":/qt/qml/Zapper/assets/GoogleSansFlex.ttf");
+    const int fontId = QFontDatabase::addApplicationFont(":/qt/qml/Zapframe/assets/GoogleSansFlex.ttf");
     if (const QStringList families = QFontDatabase::applicationFontFamilies(fontId); !families.isEmpty())
         app.setFont(QFont(families.first()));
 
@@ -102,6 +104,6 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("startWindowed", parser.isSet(windowed));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.loadFromModule("Zapper", "Main");
+    engine.loadFromModule("Zapframe", "Main");
     return app.exec();
 }

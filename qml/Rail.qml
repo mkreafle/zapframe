@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // Navigation rail. Up and Down switch page, Right goes into it. Quit only acts when it is pressed.
 FocusScope {

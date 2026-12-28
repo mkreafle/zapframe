@@ -1,6 +1,6 @@
 pragma Singleton
 import QtQuick
-import Zapper
+import Zapframe
 
 QtObject {
     // Material 3 dark, the same tones as Azahar VR's menu

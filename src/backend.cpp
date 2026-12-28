@@ -111,9 +111,9 @@ void Backend::saveShare(const QString &which, const QString &typed, const QStrin
         QString problem;
         const auto s = Storage::open(address, user.trimmed(), password, &problem);
         if (s) {
-            const QString probe = QStringLiteral(".zapper-test-%1").arg(QDateTime::currentMSecsSinceEpoch());
+            const QString probe = QStringLiteral(".zapframe-test-%1").arg(QDateTime::currentMSecsSinceEpoch());
             if (!s->writeAll(probe, "test"))
-                problem = QStringLiteral("Zapper isn't allowed to write there, or it is full.");
+                problem = QStringLiteral("Zapframe isn't allowed to write there, or it is full.");
             s->remove(probe);
         }
         return problem;
@@ -318,7 +318,7 @@ void Backend::setError(const QString &error)
 void Backend::get(const QUrl &url, Handler ok, Failure fail, bool anySession)
 {
     QNetworkRequest request(url);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Zapper/" APP_VERSION));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Zapframe/" APP_VERSION));
     request.setTransferTimeout(45s);
     QNetworkReply *reply = m_net.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, anySession, session = m_session, ok, fail] {
@@ -779,7 +779,7 @@ QString Backend::recordingsFolder() const
     if (recordingsPlace() == 2)
         return share("recordings").value("address").toString();
     const QString other = m_settings.value("recordings/folder").toString();
-    return other.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::MoviesLocation) + "/Zapper" : other;
+    return other.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::MoviesLocation) + "/Zapframe" : other;
 }
 
 void Backend::placeRecordings()
@@ -812,7 +812,7 @@ void Backend::takeRecorderSettings()
 Session::Stream Backend::stream(int id) const
 {
     const QString agent = userAgent(id);
-    return {streamUrl(id, false), streamUrl(id, true), agent.isEmpty() ? "Zapper/" APP_VERSION : agent.toUtf8(), referrer(id).toUtf8()};
+    return {streamUrl(id, false), streamUrl(id, true), agent.isEmpty() ? "Zapframe/" APP_VERSION : agent.toUtf8(), referrer(id).toUtf8()};
 }
 
 void Backend::planRecordings()

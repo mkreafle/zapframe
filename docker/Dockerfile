@@ -1,5 +1,5 @@
-# Zapper Recorder: records television on a server. Build from the top folder:
-#   docker build -f docker/Dockerfile -t zapper-recorder .
+# Zapframe Recorder: records television on a server. Build from the top folder:
+#   docker build -f docker/Dockerfile -t zapframe-recorder .
 FROM ubuntu:26.04 AS build
 RUN apt-get update && apt-get install -y --no-install-recommends g++ cmake ninja-build pkgconf git ca-certificates \
         qt6-base-dev libavformat-dev libavcodec-dev libavutil-dev zlib1g-dev
@@ -12,12 +12,12 @@ COPY CMakeLists.txt /src/
 COPY src /src/src
 COPY tests /src/tests
 RUN PKG_CONFIG_PATH=/usr/local/lib/pkgconfig:/usr/local/lib/$(uname -m)-linux-gnu/pkgconfig \
-    cmake -S /src -B /b -G Ninja -DCMAKE_BUILD_TYPE=Release -DZAPPER_APP=OFF && cmake --build /b --target zapper-recorder && strip /b/zapper-recorder
+    cmake -S /src -B /b -G Ninja -DCMAKE_BUILD_TYPE=Release -DZAPFRAME_APP=OFF && cmake --build /b --target zapframe-recorder && strip /b/zapframe-recorder
 
 FROM ubuntu:26.04
 RUN apt-get update && apt-get install -y --no-install-recommends libqt6core6t64 libqt6network6 libqt6concurrent6 \
         libavformat62 libavcodec62 libavutil60 zlib1g ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
-COPY --from=build /b/zapper-recorder /usr/local/bin/
+COPY --from=build /b/zapframe-recorder /usr/local/bin/
 COPY docker/start.sh /usr/local/bin/start.sh
 ENV LANG=C.UTF-8
 VOLUME /config /recordings

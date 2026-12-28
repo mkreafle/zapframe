@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // Asks for a network share and tries it out before it is saved.
 FocusScope {
@@ -28,7 +28,7 @@ FocusScope {
         anchors { left: parent.left; leftMargin: 24; verticalCenter: parent.verticalCenter }
         width: 400; spacing: 16
         Label { text: "Network Share"; font { pixelSize: 34; weight: Font.Medium } }
-        Label { width: parent.width; wrapMode: Text.WordWrap; text: form.purpose + "\n\nZapper makes its own files there and leaves everything else alone."; color: Theme.text; font.pixelSize: 19; lineHeight: 1.25 }
+        Label { width: parent.width; wrapMode: Text.WordWrap; text: form.purpose + "\n\nZapframe makes its own files there and leaves everything else alone."; color: Theme.text; font.pixelSize: 19; lineHeight: 1.25 }
         Label { width: parent.width; wrapMode: Text.WordWrap; visible: text; text: backend.shareProblem; color: Theme.error; font.pixelSize: 19 }
     }
     Column {

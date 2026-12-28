@@ -1,6 +1,6 @@
 # Development
 
-Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
+Zapframe is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 
 ## Layout
 
@@ -15,8 +15,8 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 | `src/recorder`, `src/library` | Schedule, recording, and the folders and descriptions for media servers |
 | `src/adbreaks` | Finds commercial breaks |
 | `src/convert` | Puts recordings into MP4 or MKV without encoding them again |
-| `src/server` | [Zapper Recorder](recorder.md), the stand-alone program in the container |
-| `src/remote` | Talks to it from Zapper |
+| `src/server` | [Zapframe Recorder](recorder.md), the stand-alone program in the container |
+| `src/remote` | Talks to it from Zapframe |
 | `src/player` | mpv, reconnecting, stall detection |
 | `src/keepawake` | Holds off dimming and sleep |
 | `src/headset` | Notices when a Steam Frame is taken off |
@@ -32,14 +32,14 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 ## Things worth knowing
 
 - **Dimming in Game Mode.** Steam ignores the usual inhibitors there. It watches gamescope's
-  `GAMESCOPE_INPUT_COUNTER` root window property, which only key events raise. Zapper taps F24 through
+  `GAMESCOPE_INPUT_COUNTER` root window property, which only key events raise. Zapframe taps F24 through
   XTEST, which is why the Flatpak asks for full X11 access.
 - **HDHomeRun.** Found by a UDP broadcast on port 65001. The key for the guide service (`DeviceAuth`)
   changes, so it is read from the tuner before every guide download; never log it. When a channel fails,
   the reason is in the stream's `X-HDHomeRun-Error` header.
 - **Steam Frame decoder.** `/dev/video-dec0`, reached through FFmpeg's `v4l2m2m`. mpv's `auto-safe` never
   tries it, so `src/player.cpp` names it when the device is accessible. It fails to start if the picture
-  size is unknown when it opens, and waits for ever, with Zapper, when it gets much from before the first key frame. So live
+  size is unknown when it opens, and waits for ever, with Zapframe, when it gets much from before the first key frame. So live
   channels begin at one (`Tape::nextKey`), and so do recordings; any failure falls back to
   software. The device is not in the default permissions because that needs `--device=all`.
 - **Playlists are untrusted.** mpv can open local files and devices by address, so `src/m3u.cpp` only lets
@@ -52,7 +52,7 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 - **Slow shares.** Closing a large file on a network share can take over 20 seconds. All file work happens off the main thread, and a
   recording goes to this device while its share is away.
 - **Recorder.** Devices hold a random token and the recorder only its hash. A pairing code works once. A device only changes to the recorder's other
-  address after `/zapper` there gave the same id, so that a stranger's network never gets the token. `/`, `/zapper` and `/pair` are
+  address after `/zapframe` there gave the same id, so that a stranger's network never gets the token. `/`, `/zapframe` and `/pair` are
   the only addresses that answer without a token. It must never log stream addresses, which contain the login.
 - **Conversion.** `convert` uses the same clock as `adbreaks`, so the marks fit both files. The new file is checked and named in the
   plan before the old one is deleted, so there is a whole one wherever it is interrupted. The recorder's video addresses end in the kind of
@@ -60,7 +60,7 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 - **Commercials.** A break needs black and silence at its edges; a missing channel logo in between confirms it. Black bars
   are removed first, because their edges look like a logo.
 - **Discord.** Only names, times and descriptions go out. Never add the guide's logos,
-  posters or links: they can contain the server's address. The only picture is Zapper's own icon, from this repository.
+  posters or links: they can contain the server's address. The only picture is Zapframe's own icon, from this repository.
   Test with a stand-in socket, because anything sent to the real one is seen by your friends.
 - **Desktop extras.** `desktop.active` is false in Game Mode and on the Frame. Check it before adding
   anything for the mouse, so the controller interface stays the same.
@@ -70,7 +70,7 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
   anything that floats over something clickable.
 - **moc.** Raw strings that hold web addresses make it skip the test class. Use `json()` in the tests.
 - **Controllers in Game Mode.** SDL hides Steam's virtual controller unless
-  `SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1`. Zapper sets it.
+  `SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1`. Zapframe sets it.
 - **Reconnecting.** A dropped or stalled channel is retried up to 8 times. After the second retry it
   alternates between MPEG-TS and HLS.
 - **Headset sensor.** Only read on ARM SteamOS. It reads 0.7 to 1.4 off the face and 5.6 to 73 on
@@ -87,7 +87,7 @@ Zapper is C++20 and Qt 6 Quick. libmpv draws the video, SDL 3 reads controllers.
 
 | Variable | Value |
 |---|---|
-| `ZAPPER_TEST_PAD_ID` | Vendor and product the test controller claims, such as `054c:0ce6` for a PS5 one |
-| `ZAPPER_TEST_PAD` | A file of SDL button names, one per line, with `wait <ms>` for pauses. `righty+` or `righty-` pushes an axis; a number after a name holds it that many ms |
-| `ZAPPER_DEBUG` | Any value: print mpv's verbose log. It can contain stream addresses, which include your login |
-| `ZAPPER_TEST_SENSOR` | A file holding a proximity reading, used in place of the headset's sensor. Also turns on the Steam Frame's one-handed controls |
+| `ZAPFRAME_TEST_PAD_ID` | Vendor and product the test controller claims, such as `054c:0ce6` for a PS5 one |
+| `ZAPFRAME_TEST_PAD` | A file of SDL button names, one per line, with `wait <ms>` for pauses. `righty+` or `righty-` pushes an axis; a number after a name holds it that many ms |
+| `ZAPFRAME_DEBUG` | Any value: print mpv's verbose log. It can contain stream addresses, which include your login |
+| `ZAPFRAME_TEST_SENSOR` | A file holding a proximity reading, used in place of the headset's sensor. Also turns on the Steam Frame's one-handed controls |

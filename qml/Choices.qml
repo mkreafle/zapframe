@@ -1,5 +1,5 @@
 import QtQuick
-import Zapper
+import Zapframe
 
 // What can be done with something: a title and a few actions over whatever is on screen.
 FocusScope {

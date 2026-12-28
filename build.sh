@@ -9,5 +9,5 @@ nice flatpak run org.flatpak.Builder --user --arch="$arch" --install-deps-from=f
     --state-dir="$PWD/.flatpak-builder/$arch" --disable-rofiles-fuse --repo="$PWD/build/repo-$arch" \
     "$PWD/build/$arch" "$id.yaml"
 flatpak build-bundle --arch="$arch" --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-    "build/repo-$arch" "dist/zapper-$arch.flatpak" "$id"
-echo "Built dist/zapper-$arch.flatpak"
+    "build/repo-$arch" "dist/zapframe-$arch.flatpak" "$id"
+echo "Built dist/zapframe-$arch.flatpak"

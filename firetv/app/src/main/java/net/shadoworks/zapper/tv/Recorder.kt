@@ -68,7 +68,7 @@ object Recordings {
     }
 }
 
-/** Zapper Recorder on a server: this device plans and plays, the server records. Used from the main thread. */
+/** Zapframe Recorder on a server: this device plans and plays, the server records. Used from the main thread. */
 class Recorder(private val store: Store) {
     private val main = Handler(Looper.getMainLooper())
     private val pool = Executors.newFixedThreadPool(2)
@@ -112,7 +112,7 @@ class Recorder(private val store: Store) {
             val code = c.responseCode
             val o = runCatching { JSONObject((if (code < 400) c.inputStream else c.errorStream).use { it.reader().readText() }) }.getOrNull()
             if (code !in 200..299) throw Problem(o?.optString("error").orEmpty().ifEmpty { "The recorder can't be reached." }, code)
-            return o ?: throw Problem("There is no Zapper Recorder at that address.")
+            return o ?: throw Problem("There is no Zapframe Recorder at that address.")
         } catch (e: IOException) { throw Problem("The recorder can't be reached.") } finally { c.disconnect() }
     }
     private fun run(base: String, key: String, path: String, body: JSONObject?, done: (JSONObject?, Problem?) -> Unit) {
@@ -144,7 +144,7 @@ class Recorder(private val store: Store) {
     private fun tryOther() {
         val there = other; val id = store.setting("recorderId")
         if (there.isEmpty() || id.isEmpty()) return
-        run(there, "", "/zapper", null) { o, _ -> if (o?.optString("id") == id && there == other) { store.remember("recorder" to there, "recorderOther" to address); look(true) } }
+        run(there, "", "/zapframe", null) { o, _ -> if (o?.optString("id") == id && there == other) { store.remember("recorder" to there, "recorderOther" to address); look(true) } }
     }
     /** [done] gets a problem in words, or nothing. */
     fun post(path: String, body: JSONObject, done: (String) -> Unit = {}) = run(address, token, path, body) { o, e -> if (o != null) take(o); done(e?.message ?: ""); changed() }
@@ -154,7 +154,7 @@ class Recorder(private val store: Store) {
         if (base.isEmpty()) return done("That isn't an address. It looks like 192.168.1.10 or a name.")
         run(base, "", "/pair", JSONObject().put("code", code.trim()).put("device", store.deviceName)) { o, e ->
             val key = o?.optString("token") ?: ""
-            if (key.isEmpty()) return@run done(e?.message ?: "There is no Zapper Recorder at that address.")
+            if (key.isEmpty()) return@run done(e?.message ?: "There is no Zapframe Recorder at that address.")
             session++; store.remember("recorder" to base, "recorderToken" to key, "recorderOther" to null, "recorderId" to null); state = Recordings.State(); start(); done("")
         }
     }
@@ -173,7 +173,7 @@ class Recorder(private val store: Store) {
         runCatching {
             DatagramSocket().use { s ->
                 s.broadcast = true; s.soTimeout = 1500
-                val q = "zapper-recorder?".toByteArray()
+                val q = "zapframe-recorder?".toByteArray()
                 val targets = NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }.flatMap { n -> n.interfaceAddresses.mapNotNull { it.broadcast } } + InetAddress.getByName("255.255.255.255")
                 repeat(2) { for (t in targets) runCatching { s.send(DatagramPacket(q, q.size, t, Recordings.PORT)) } }
                 val p = DatagramPacket(ByteArray(2048), 2048)
@@ -181,7 +181,7 @@ class Recorder(private val store: Store) {
                     s.receive(p)
                     val o = runCatching { JSONObject(String(p.data, 0, p.length)) }.getOrNull() ?: continue
                     val port = o.optInt("port")
-                    if (o.optInt("zapperRecorder") == 1 && port in 1..65535) { val at = "http://${p.address.hostAddress}:$port"; main.post { found = at; changed() }; break }
+                    if (o.optInt("zapframeRecorder") == 1 && port in 1..65535) { val at = "http://${p.address.hostAddress}:$port"; main.post { found = at; changed() }; break }
                 }
             }
         }

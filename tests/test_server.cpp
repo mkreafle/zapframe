@@ -5,7 +5,7 @@
 #include <QtConcurrentRun>
 #include <QtTest>
 
-// The recorder that runs by itself, with Zapper's own client talking to it.
+// The recorder that runs by itself, with Zapframe's own client talking to it.
 class TestServer : public QObject
 {
     Q_OBJECT
@@ -61,7 +61,7 @@ private slots:
         const QString token = pair(r, s, code);
         QCOMPARE(token.size(), 64);
         QVERIFY(s.code() != code); // another one for the next device
-        QVERIFY(page().contains("Zapper Recorder") && !page().contains(s.code()));
+        QVERIFY(page().contains("Zapframe Recorder") && !page().contains(s.code()));
         r.use(address(s), token);
         QTRY_VERIFY(r.reached());
         QFile f(d + "/config/recorder.json");
@@ -81,7 +81,7 @@ private slots:
         Server s(d + "/config", d + "/tv"), stranger(d + "/other", d + "/tv");
         QVERIFY(s.listen(0, QHostAddress::LocalHost));
         QVERIFY(stranger.listen(0, QHostAddress::LocalHost));
-        qputenv("ZAPPER_ADDRESS", address(s).toUtf8());
+        qputenv("ZAPFRAME_ADDRESS", address(s).toUtf8());
         Remote r;
         const QString token = pair(r, s, s.code()), home = QStringLiteral("http://127.0.0.1:1"); // nothing answers there
         r.use(address(s), token);
@@ -97,11 +97,11 @@ private slots:
         QTest::qWait(300);
         QVERIFY(!r.reached());
         QCOMPARE(r.address(), home);
-        qputenv("ZAPPER_ADDRESS", "tower");
+        qputenv("ZAPFRAME_ADDRESS", "tower");
         r.use(address(s), token);
         QTRY_VERIFY(r.reached());
         QCOMPARE(r.other(), QStringLiteral("http://tower:%1").arg(s.port()));
-        qunsetenv("ZAPPER_ADDRESS");
+        qunsetenv("ZAPFRAME_ADDRESS");
     }
 
     void severalDevices()
@@ -286,7 +286,7 @@ private slots:
         QVERIFY(send("POST /pair HTTP/1.1\r\nContent-Length: 99999999999\r\n\r\n").startsWith("HTTP/1.1 400"));
         QVERIFY(send("POST /pair HTTP/1.1\r\nContent-Length: 3\r\n\r\n[[[").startsWith("HTTP/1.1 403"));
         QCOMPARE(send(QByteArray(20000, 'a')), QByteArray());
-        QVERIFY(send("GET /zapper HTTP/1.1\r\n\r\n").contains("zapperRecorder"));
+        QVERIFY(send("GET /zapframe HTTP/1.1\r\n\r\n").contains("zapframeRecorder"));
     }
 };
 QTEST_GUILESS_MAIN(TestServer)

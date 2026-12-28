@@ -1,4 +1,4 @@
-# Zapper
+# Zapframe
 
 A live TV (IPTV) client for Steam Deck, Steam Frame and any Linux desktop, packaged as a Flatpak.
 It plays from Xtream Codes servers, including Dispatcharr, from M3U playlists, and from HDHomeRun tuners
@@ -11,43 +11,51 @@ The screen stays on while you watch, including in SteamOS Game Mode.
 |---|---|
 | ![Guide](docs/images/guide.png) | ![Options](docs/images/options.png) |
 
-Zapper is only a player. It comes with no channels: you need a server login, a playlist or an HDHomeRun of your own.
+Zapframe is only a player. It comes with no channels: you need a server login, a playlist or an HDHomeRun of your own.
+
+## Why the new name?
+
+This app was called Zapper until version 1.6. [Francis Lavoie's zapper](https://github.com/francislavoie/zapper), a live TV player
+and recording service, had the name first, so we changed ours. The two projects are separate and share a name only by coincidence. If you want
+movies and shows, catch-up or Tvheadend, take a look at theirs.
+
+Updating keeps your settings. The hidden app ID is still `net.shadoworks.Zapper`, so that the update finds the app you have.
 
 ## Install
 
-Download the file for your device from the [latest release](https://github.com/mkreafle/zapper/releases/latest):
+Download the file for your device from the [latest release](https://github.com/mkreafle/zapframe/releases/latest):
 
 | Device | File |
 |---|---|
-| Steam Deck, PCs | `zapper-x86_64.flatpak` |
-| Steam Frame, other 64-bit ARM | `zapper-aarch64.flatpak` |
-| Fire TV, Google TV, Android TV | `zapper-firetv.apk`, see [On a TV](#on-a-tv) |
-| A server, such as Unraid | [Zapper Recorder](docs/recorder.md), to record while your devices are off |
+| Steam Deck, PCs | `zapframe-x86_64.flatpak` |
+| Steam Frame, other 64-bit ARM | `zapframe-aarch64.flatpak` |
+| Fire TV, Google TV, Android TV | `zapframe-firetv.apk`, see [On a TV](#on-a-tv) |
+| A server, such as Unraid | [Zapframe Recorder](docs/recorder.md), to record while your devices are off |
 
 Then, in a terminal in the download folder (Desktop Mode on SteamOS):
 
-    flatpak install --user ./zapper-x86_64.flatpak
+    flatpak install --user ./zapframe-x86_64.flatpak
 
 The first install also downloads the KDE runtime from Flathub if you don't have it. To update, install
 the newer file the same way; your login and favourites are kept.
 
-**Game Mode:** in Desktop Mode, right-click Zapper in the application menu and choose **Add to Steam**.
+**Game Mode:** in Desktop Mode, right-click Zapframe in the application menu and choose **Add to Steam**.
 Artwork for the library entry is in [art/](art/).
 
 **First start:** enter the server address, username and password. The guide address is optional; when it
-is empty, Zapper asks the server for its guide.
+is empty, Zapframe asks the server for its guide.
 
 ## On a TV
 
 There is an app for Fire TV sticks with Fire OS 6 or newer, worked entirely with the remote. It is made to run on Google TV and
 Android TV too, such as Chromecast and NVIDIA Shield, but hasn't been tried on a real one yet. It is
-`zapper-firetv.apk` in the [latest release](https://github.com/mkreafle/zapper/releases/latest).
+`zapframe-firetv.apk` in the [latest release](https://github.com/mkreafle/zapframe/releases/latest).
 How to install it and what the buttons do is in [firetv/README.md](firetv/README.md).
 
 ## M3U playlists
 
 Choose **M3U Playlist** on the sign-in screen, or **Add an M3U Playlist** in Settings, and enter its
-address. Long ones are easier to paste with Ctrl+V in Desktop Mode. If the playlist names a guide, Zapper
+address. Long ones are easier to paste with Ctrl+V in Desktop Mode. If the playlist names a guide, Zapframe
 uses it; otherwise you can enter the address of an XMLTV guide. Channels are matched to the guide by id,
 then by name.
 
@@ -58,7 +66,7 @@ then by name.
 
 ## HDHomeRun
 
-Zapper looks for a tuner on your network when it starts and remembers it. If the search finds nothing,
+Zapframe looks for a tuner on your network when it starts and remembers it. If the search finds nothing,
 choose **Add an HDHomeRun** in Settings and type its address. Without an IPTV login, choose
 **HDHomeRun** on the sign-in screen.
 
@@ -66,10 +74,10 @@ With more than one source set up, the first button above the channel list switch
 keeps its own favourites and recent channels.
 
 - Copy-protected channels are left out, as only SiliconDust's own apps can play them.
-- The guide comes from SiliconDust's online service, which Zapper asks using the tuner's own key. How many
+- The guide comes from SiliconDust's online service, which Zapframe asks using the tuner's own key. How many
   days it covers depends on what they provide for your tuner.
-- Every channel being watched takes one tuner. When all are busy, Zapper says so.
-- If you have several, Zapper uses the first one that answers, or the one whose address you type.
+- Every channel being watched takes one tuner. When all are busy, Zapframe says so.
+- If you have several, Zapframe uses the first one that answers, or the one whose address you type.
 
 ## Pause and rewind live TV
 
@@ -82,7 +90,7 @@ Press A while watching to open the time bar. Then:
 | L2 (R2 on a Steam Frame) | Home | Back to live |
 | B | Esc | Close the bar and carry on playing |
 
-`,` and `.` also jump 30 seconds, without opening the bar first. You can go back as far as Zapper has kept the channel, which begins when you
+`,` and `.` also jump 30 seconds, without opening the bar first. You can go back as far as Zapframe has kept the channel, which begins when you
 switch to it and is dropped when you leave it. **Settings > Rewind Space** says where it is kept:
 
 - **Memory:** about 10 to 25 minutes in HD. Nothing is written to a drive.
@@ -95,9 +103,9 @@ Choose a programme in the guide, or open the options while watching: **Record**,
 Episodes**. The **Recordings** page in the side bar has what is recorded and scheduled, and your series. You can play a recording while it is still
 running. There are two ways to record:
 
-- **This device** records while Zapper is open and the device is awake. Recordings go to `Videos/Zapper`, or to an SMB share if you choose
+- **This device** records while Zapframe is open and the device is awake. Recordings go to `Videos/Zapframe`, or to an SMB share if you choose
   **Network** under **Settings > Recordings Folder**. If the share goes away, they wait on the device until it is back.
-- **[Zapper Recorder](docs/recorder.md)** runs on a server and records whether your devices are on or not. All paired devices
+- **[Zapframe Recorder](docs/recorder.md)** runs on a server and records whether your devices are on or not. All paired devices
   share its schedule and recordings. Once you add it, it does all the recording. It works
   [away from home with Tailscale](docs/recorder.md#away-from-home-with-tailscale) too.
 
@@ -115,8 +123,8 @@ Record only what you may. The rules for copying television differ between countr
 - **Search**, the last button above the channel list, looks through channel names and the whole guide, by title and
   episode. What is on now comes first; selecting it tunes in.
 - **Reminders:** select a later programme in the guide or in the search results, and again to remove it. Half a minute
-  before the start Zapper asks whether you want to switch to it, also when it is on another source. This only works
-  while Zapper is open. The **Reminders** button above the channel list shows what you have set.
+  before the start Zapframe asks whether you want to switch to it, also when it is on another source. This only works
+  while Zapframe is open. The **Reminders** button above the channel list shows what you have set.
 - **Sleep timer:** in the options while watching. It stops the TV after 15 minutes to 2 hours or at the end of the
   programme, and asks a minute before.
 - **Settings > Hide Channels** leaves channels out of the lists, the guide and the search. With a keyboard, H hides the
@@ -165,16 +173,16 @@ volume, the monitor, the window's size and whether it was full screen are kept f
 ## Discord
 
 **Settings > Show on Discord** tells your Discord friends that you are watching. It is off until you turn
-it on, and has two levels: **Zapper Only** shows that you are watching, **Channel** also shows the channel,
+it on, and has two levels: **Zapframe Only** shows that you are watching, **Channel** also shows the channel,
 the programme with its episode, and its description when someone points at the icon. Your server's address,
 your login and the channel logos are never sent.
 
 It needs the Discord app on the same device; Discord in a web browser won't do. If Discord is started after
-Zapper it can take 20 seconds to connect.
+Zapframe it can take 20 seconds to connect.
 
 ## Keeping the screen on
 
-While a channel plays, Zapper holds off dimming and sleep in three ways:
+While a channel plays, Zapframe holds off dimming and sleep in three ways:
 
 1. `org.freedesktop.ScreenSaver`, or the Inhibit portal, for desktops.
 2. A logind idle inhibitor.
