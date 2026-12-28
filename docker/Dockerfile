@@ -23,3 +23,5 @@ ENV LANG=C.UTF-8
 VOLUME /config /recordings
 EXPOSE 47853/tcp 47853/udp
 ENTRYPOINT ["/bin/sh", "/usr/local/bin/start.sh"]
+LABEL org.opencontainers.image.title="Zapframe Recorder" org.opencontainers.image.description="Records live TV on a server for Zapframe" \
+    org.opencontainers.image.source="https://github.com/mkreafle/zapframe" org.opencontainers.image.version="1.7.0" org.opencontainers.image.licenses="GPL-3.0-or-later"
